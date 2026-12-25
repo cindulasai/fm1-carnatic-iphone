@@ -3644,6 +3644,14 @@ int comp_config(comp_t *c, const comp_cfg_t *in)
     return restart;
 }
 
+/* the moves from a swara the player may stop on. Four ragas leave mandra Pa only through the Ma below the register:
+ * that one step is let out of it, for there is no other */
+static int vleave(const comp_t *c, int L, int lo, int hi, int8_t *out)
+{
+    int n = vmoves(c, L, lo, hi, out);
+    return n ? n : vmoves(c, L, RAGA_LMIN(G(c)), hi, out);
+}
+
 /* the vakra raga's answer: the motif as played (L[0..n-1]), restated a step on (twice for a short motif) with each
  * swara the raga's move nearest the motif's own interval, then the fewest moves to the nearest nyasa, held */
 static int vdevelop(comp_t *c, int8_t *L, uint8_t *acc, uint8_t *d, int n, int mn, int mx, int lo, int hi)
@@ -3656,7 +3664,7 @@ static int vdevelop(comp_t *c, int8_t *L, uint8_t *acc, uint8_t *d, int n, int m
     for (k = 1; k <= (n >= 5 ? 1 : 2); k++)
         for (i = 0; i < n; i++) {
             int want = i ? L[m - 1] + (L[i] - L[i - 1]) : L[0] + k * dir, y;
-            nm = vmoves(c, L[m - 1], lo, hi, mv);
+            nm = vleave(c, L[m - 1], lo, hi, mv);
             y = mv[rint_(c, 0, nm - 1)];          /* (every note has a move in the range) */
             for (j = 0; j < nm; j++)
                 if ((mv[j] - want) * (mv[j] - want) < (y - want) * (y - want))
@@ -3671,7 +3679,7 @@ static int vdevelop(comp_t *c, int8_t *L, uint8_t *acc, uint8_t *d, int n, int m
     if (end == RAGA_NONE)
         end = 0;
     raga_reach(g, end, &R);
-    nm = vmoves(c, last, lo, hi, mv);
+    nm = vleave(c, last, lo, hi, mv);
     x = mv[0];
     for (j = 1; j < nm; j++)                      /* (the move nearest home) */
         if (vdist(g, &R, mv[j]) < vdist(g, &R, x))

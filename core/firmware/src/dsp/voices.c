@@ -1216,8 +1216,8 @@ static void left_head(int k, float vel)
 }
 
 /* ------------------------------------------------------------------ ghatam, kanjira ---
- * GHATAM   a clay pot. Its shell: six inharmonic modes from tara Sa (a thick vessel's, not a string's: ratios
- *          authored), ringing when struck near the neck (nam), damped by the fingertips (ki). Its mouth: the air in
+ * GHATAM   a clay pot. Its shell: six modes measured from T. H. Vinayakram's ensemble (docs/GHATAM.md), the lowest near
+ *          760 Hz and the clay's ring at 1.6-2.7 kHz, struck near the neck (nam) or clipped by the fingertips (ki). Its mouth: the air in
  *          the pot is a Helmholtz resonator near madhya Sa (gumki: the open palm on the mouth), its radiation damping
  *          heavy; the player closes the mouth on the belly and the pitch sinks.
  * KANJIRA  a frame drum. Its lizard skin is a membrane: modes on the ratios of the Bessel zeros j_mn / j_01 from
@@ -1236,13 +1236,13 @@ typedef struct {
     int modes;
 } up_voice_t;
 typedef struct { float amp[UP_NM], t60[UP_NM], click, click_ms, cc, bend, bend_ms; } up_stroke_t;
-static const float GH_R[UP_NM] = {1.0f, 1.47f, 2.09f, 2.56f, 3.18f, 3.84f};
+static const float GH_R[UP_NM] = {1.0f, 2.18f, 2.71f, 2.87f, 3.24f, 3.45f};
 static const float KJ_R[UP_NM] = {1.0f, 1.594f, 2.136f, 2.296f, 2.653f, 2.918f};
 static const up_stroke_t UP[VX_ST_N - VX_MR_N] = {
     /* ghatam: nam, ki (shell); gumki (the air: one mode, a faint octave from the mouth's nonlinearity) */
-    {{1.00f, 0.55f, 0.40f, 0.25f, 0.15f, 0.08f}, {0.45f, 0.30f, 0.22f, 0.15f, 0.10f, 0.08f}, 0.40f, 1.5f, 0.5f, 0, 1},
-    {{0.45f, 0.40f, 0.35f, 0.30f, 0.20f, 0.15f}, {0.05f, 0.045f, 0.04f, 0.035f, 0.03f, 0.03f}, 0.60f, 1.2f, 0.6f, 0, 1},
-    {{1.00f, 0.08f, 0, 0, 0, 0}, {0.28f, 0.15f, 0.01f, 0.01f, 0.01f, 0.01f}, 0.60f, 6.0f, 0.05f, -0.08f, 30.0f},
+    {{1.00f, 0.85f, 0.26f, 0.12f, 0.12f, 0.20f}, {0.28f, 0.26f, 0.19f, 0.17f, 0.16f, 0.24f}, 0.40f, 1.5f, 0.5f, 0, 1},
+    {{0.18f, 0.40f, 0.22f, 0.20f, 0.42f, 0.60f}, {0.05f, 0.08f, 0.06f, 0.06f, 0.07f, 0.09f}, 0.60f, 1.2f, 0.6f, 0, 1},
+    {{1.00f, 0.04f, 0, 0, 0, 0}, {0.52f, 0.12f, 0.01f, 0.01f, 0.01f, 0.01f}, 0.60f, 6.0f, 0.05f, -0.08f, 30.0f},
     {{0}, {0}, 0, 1, 0, 0, 1},                           /* (dhom: gumki and nam together) */
     /* kanjira: bass, bend, nam, ki */
     {{1.00f, 0.40f, 0.25f, 0.18f, 0.10f, 0.07f}, {0.45f, 0.30f, 0.20f, 0.18f, 0.14f, 0.12f}, 0.30f, 2.0f, 0.3f, 0, 1},
@@ -1392,12 +1392,15 @@ static void upa_spot(up_voice_t *v, uint32_t *dice)
         v->click *= mr_spot(dice, 2.2f);
 }
 
+/* a pot is chosen to suit the sruti: its shell's lowest mode a Pa, Ga or Sa of the drone, always 770-1000 Hz */
+static float gh_shell(void) { return sa_hz < 165.0f ? 6.0f : sa_hz < 200.0f ? 5.0f : 4.0f; }
+
 static void upa_stroke(int k, float vel)
 {
     const up_stroke_t *p = &UP[k - VX_MR_N];
     switch (k) {
     case VX_GH_NAM: case VX_GH_KI:
-        up_strike(&gh[gh_next], p, GH_R, 2.0f * sa_hz, vel);
+        up_strike(&gh[gh_next], p, GH_R, gh_shell() * sa_hz, vel);
         upa_spot(&gh[gh_next], &mr_dice[1]);
         gh_next ^= 1;
         break;
