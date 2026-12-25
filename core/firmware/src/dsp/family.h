@@ -28,6 +28,8 @@ static void family_tone(int v, int ch, const float t[4])
         guitar_tone(4,k);
 }
 
+#include "bowls.h"
+
 static float advance(float *phase,float hz)
 {
     *phase+=hz*(1.0f/VX_SR);
@@ -40,6 +42,7 @@ static float family_sound(int v,float hz)
     int j=v-VX_KEYS;
     const float *k=colour_bank[j].k;
     family_state_t *s=&family;
+    if (v==VX_JALA) return bowls_sound(hz,k);
     if (v==VX_SLIDE) {
         float y=guitar(hz);
         s->body+=.21f*(y-s->body);
@@ -66,23 +69,7 @@ static float family_sound(int v,float hz)
     }
     float x=advance(&s->p,hz);
     float level=ld.env*ld.vel;
-    s->transient=fm_flush(s->transient*(v==VX_JALA ? .995f : v==VX_FUSION ? .9996f+.00029f*k[3] : .9996f));
-    if (v==VX_JALA) {
-        /* Ceramic modes are inharmonic. Water loading shifts their ratios,
-         * never the tuned fundamental. The stick dies before the rim. */
-        s->decay=fm_flush(s->decay*(.999954f+.000032f*k[3]));
-        float high=advance(&s->ceramic,hz*(2.71f-.12f*k[2]));
-        float rim=advance(&s->rim,hz*(5.19f-.19f*k[2]));
-        float ping=(.26f+.18f*k[1])*s->decay*s->decay*s->decay*s->decay*(high+.42f*rim);
-        /* Two near-degenerate modes beat. Water motion bends the
-         * secondary mode briefly while the primary stays in tune. */
-        float twin=advance(&s->pair,hz*(1.003f+.001f*k[2])+s->transient*4);
-        float glaze=advance(&s->upper,hz*(8.36f-.38f*k[2]));
-        float click=s->transient*(.16f+.12f*k[0])*(frand()+rim+.55f*glaze);
-        x=.84f*x+.16f*twin;
-        ping+=.13f*s->decay*s->decay*(rim+.43f*glaze);
-        return .43f*ld.vel*(s->decay*(ld.on ? 1 : ld.env)*(x+ping)+click);
-    }
+    s->transient=fm_flush(s->transient*(v==VX_FUSION ? .9996f+.00029f*k[3] : .9996f));
     float twice=2*fm_sin_turns(s->p+.25f);
     float h2=twice*x,h3=twice*h2-x,h4=twice*h3-h2;
     if (v==VX_HARMONIUM) {

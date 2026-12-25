@@ -653,13 +653,13 @@ static void lead_note(int L, int prev, int next, float len, float vel, int depth
     if (raga_variant(g,prev,L,next)) anya=RAGA_AS;
     if (anya == RAGA_AS || anya == RAGA_AN)
         depth = 0;                        /* (the anya swara and its neighbours plain: raga_anya) */
-    /* Keyed reeds speak at fixed swaras. Bowls permit a smaller water inflection
-     * at concert settings. Full depth remains available for expressive playing. */
-    if (par[CP_VOICE] == VX_HARMONIUM) {
+    /* Keyed reeds and bowls speak at fixed swaras. Over the GAMAKA knob's middle a
+     * bowl's water is stirred, and the pitch leans a little. */
+    if (par[CP_VOICE] == VX_HARMONIUM || (par[CP_VOICE] == VX_JALA && depth <= 50)) {
         prev = RAGA_NONE;
         depth = 0;
     } else if (par[CP_VOICE] == VX_JALA)
-        depth = depth*depth/100;
+        depth = (depth-50)*(depth-50)/50;
     float beat=school_id>=0 ? school_duration*school_speed : 12.0f*spt;
     raga_gamaka_join(g, prev, from, L, next, ms < 1 ? 1 : ms, depth,
                      src == LS_KEYS ? 0 : (int)(beat * (1000.0f / VX_SR)), &ln.gk);   /* (a held key: free time) */
@@ -707,7 +707,14 @@ static void lead_note(int L, int prev, int next, float len, float vel, int depth
         pub.syl=(uint8_t)syl;
         if (syl) pub.syls++;
         if (src==LS_KEYS || src==LS_ANSWER) syl=0;
+        if (par[CP_VOICE] == VX_JALA) {   /* a quarter, half or eighth of the akshara, whichever is 0.13-0.26 s */
+            float pulse = 3.0f*spt;
+            while (pulse > .26f*VX_SR) pulse *= .5f;
+            while (pulse < .13f*VX_SR) pulse *= 2.0f;
+            vx_lead_roll(pulse, len);
+        }
         vx_lead_on(lead_hz(), vel);
+        if (pub.syl && next != RAGA_NONE && src != LS_KEYS) vx_swara_next(raga_swara_name(g, next)[0]);
         strikes++;
     }
     else {

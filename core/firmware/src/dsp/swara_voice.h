@@ -7,31 +7,43 @@
 static struct { float diction, air, warmth, open, scale, level, note_ms; } sv;
 #define S2_N 6                             /* chest, then five formants */
 typedef struct { float f[S2_N], b[S2_N], g[S2_N], level; } s2_vowel_t;
-/* fitted to the held swaras (sa ga ma pa dha; ri ni): Hz, Hz, dB */
+/* fitted to the held swaras of two teachers (sa ga ma pa dha; ri ni): Hz, Hz, dB [docs/VOCAL.md] */
 static const s2_vowel_t S2_TRACT[2][2]={{        /* a man; a woman, whose throat scaled is the boy's and the girl's */
-    {{126,731,1368,2888,3353,3662},{70,112,274,277,256,205},{-20,0,-4.9f,4.0f,4.6f,6.6f},1.47f},
-    {{175,400,2494,3033,3628,3837},{139,130,204,355,268,417},{-4,0,19.2f,19.9f,21.8f,14.5f},.28f}},{
-    {{228,737,1728,2788,3294,4277},{100,110,350,335,147,220},{-19.4f,0,-3.6f,-5.5f,8.9f,11.9f},1.0f},
-    {{300,430,1656,2766,3270,4680},{130,100,130,155,280,170},{0,0,-13,15.3f,15.6f,22.6f},.37f}}};
+    {{129,659,1418,2893,3411,3709},{99,119,280,212,186,132},{-21.3f,0,-3.5f,4.7f,7.3f,8},1.23f},
+    {{199,480,2457,2868,3873,3767},{159,263,351,359,176,430},{-.7f,0,14.1f,19.8f,22,16.8f},.27f}},{
+    {{231,731,1760,2850,3314,4294},{90,90,345,356,156,240},{-12.7f,0,-2.2f,-6,10.1f,15},.85f},
+    {{315,492,1711,3095,3155,4764},{90,90,114,195,415,185},{-3.3f,0,-11.5f,15.9f,17.2f,20.9f},.5f}}};
 /* a consonant: closed until `hold` ms, open by `hold`+`rise`; what still sounds when closed (voice below 400 Hz, to
  * 1200, above); where F2 and F3 start; its noise: centre, q, level, from, to; the breath after it; the dip in pitch */
 typedef struct { char c; float hold, rise, low, mid, high, f2, f3, nf, nq, nl, n0, n1, breath, dip; } s2_cons_t;
-static const s2_cons_t S2_CONS[]={
-    {'S',62,24, 0,0,0,            1500,2600, 6300,1.1f,.065f, 0,56,  .5f, 0},
-    {'R',26,34, .62f,.36f,.13f,   1350,1750, 0,1,0,0,0,              0,  .020f},
-    {'G',40,24, .24f,.06f,.05f,   1900,2300, 1850,2.2f,.16f, 36,50,  0,  .016f},
-    {'M',50,22, .80f,.12f,.10f,   950, 2300, 0,1,0,0,0,              0,  .004f},
-    {'P',44,22, .02f,.01f,.01f,   900, 2300, 900,.7f,.12f,  40,50,   .5f, 0},
-    {'D',38,24, .32f,.03f,.03f,   1600,2600, 3600,1.0f,.10f, 33,46,  .9f,.016f},
-    {'N',48,24, .72f,.38f,.045f,  1700,2600, 0,1,0,0,0,              0,  .004f},
+static const s2_cons_t S2_CONS[2][10]={{          /* the man's; the woman's */
+    {'S',95,62, 0,0,0, 1500,2600, 6300,1.1f,.07f, 0,91, .5f,0},
+    {'R',39,70, .66f,.09f,.04f, 1350,1750, 0,1,0, 0,0, 0,.02f},
+    {'G',58,28, .19f,.17f,.02f, 1900,2300, 1850,2.2f,.17f, 53,66, 0,.016f},
+    {'M',53,64, .72f,.05f,0, 950,2300, 0,1,0, 0,0, 0,.004f},
+    {'P',95,70, 0,0,0, 900,2300, 900,.7f,.12f, 90,103, .5f,0},
+    {'D',56,56, .42f,0,0, 1600,2600, 3600,1,.1f, 51,64, .9f,.016f},
+    {'N',68,44, .64f,.22f,.11f, 1700,2600, 0,1,0, 0,0, 0,.004f},
     {'d',24,30, .42f,.10f,.06f,   1650,2600, 3000,1.0f,.045f,20,30,  0,  .010f},    /* da: soft, voiced, no breath */
     {'t',30,22, 0,0,0,            1600,2600, 3900,1.0f,.12f, 24,37,  .4f, 0},
     {'h',46,24, .80f,.14f,.10f,   1600,2500, 0,1,0,0,0,              0,  .004f},    /* the n of nam and na */
-};
+},{
+    {'S',95,46, 0,.03f,0, 1500,2600, 6300,1.1f,.06f, 0,91, .5f,0},
+    {'R',26,34, .62f,.36f,.13f, 1350,1750, 0,1,0, 0,0, 0,.02f},
+    {'G',40,37, .2f,0,.04f, 1900,2300, 1850,2.2f,.18f, 35,48, 0,.016f},
+    {'M',63,61, .63f,0,.06f, 950,2300, 0,1,0, 0,0, 0,.004f},
+    {'P',95,48, 0,0,0, 900,2300, 900,.7f,.12f, 90,103, .5f,0},
+    {'D',48,31, .25f,.09f,.14f, 1600,2600, 3600,1,.08f, 43,56, .9f,.016f},
+    {'N',56,49, .53f,.09f,0, 1700,2600, 0,1,0, 0,0, 0,.004f},
+    {'d',24,30, .42f,.10f,.06f,   1650,2600, 3000,1.0f,.045f,20,30,  0,  .010f},    /* da: soft, voiced, no breath */
+    {'t',30,22, 0,0,0,            1600,2600, 3900,1.0f,.12f, 24,37,  .4f, 0},
+    {'h',46,24, .80f,.14f,.10f,   1600,2500, 0,1,0,0,0,              0,  .004f},    /* the n of nam and na */
+}};
 typedef struct {
     float ph, x1, x2, y[S2_N][2], a1[S2_N], a2[S2_N], g[S2_N], goal[S2_N];
-    float row, breath, burst, pitch, slow, mid, wave[2], jit, shim, jaw, rate, scoop, held, high, touch, close, rest, sip;
-    const s2_cons_t *c;
+    float ahead, row, breath, burst, pitch, slow, nerve, mid, wave[2], push[3], sway[S2_N], jit, shim, jaw, rate, scoop, held, high, touch, close, rest, sip;
+    const s2_cons_t *c, *nx;               /* this syllable's consonant; the next one's */
+    float lead;                            /* how far the mouth has closed for it, before its beat */
     bq_t noise;
     uint32_t seed;
     int free, tan, o, coda;                /* an alapana or a tanam; a tanam; its vowel an o; it ends in m */
@@ -53,7 +65,7 @@ static void swara_tone(int voice,int ch,const float t[4])
     static const float tract[]={1,.96f,1.05f,.99f,1.025f};
     /* the man, woman, girl and boy; the pitch is the raga's for all */
     static const struct { float tract, breath, warmth, gain; } singer[]={
-        {1,1,0,1}, {1.13f,1.18f,.14f,.98f}, {1.29f,1.32f,-.17f,.88f}, {1.21f,.88f,-.32f,.91f}
+        {1,1,0,.97f}, {1.13f,1.18f,.14f,.93f}, {1.29f,1.32f,-.17f,.82f}, {1.21f,.88f,-.32f,.83f}
     };
     int i=voice==VX_SWARA?0:1+voice-VX_SWARA_WOMAN;
     sv.diction=1.09f+.52f*t[0];
@@ -99,18 +111,29 @@ void vx_tanam_syll(int c,float stress)
 void vx_alapana_join(float mark) { s2.touch=mark; }
 void vx_alapana_breath(void) { if (s2.free) s2.rest=1; }
 
+static const s2_cons_t *s2_cons(int c)
+{
+    for (int i=0;i<10;i++) if (S2_CONS[ld.voice!=VX_SWARA][i].c==c) return &S2_CONS[ld.voice!=VX_SWARA][i];
+    return 0;
+}
+
+/* the swara after this one: a singer's mouth closes for it while this one still sounds */
+void vx_swara_next(int c) { s2.nx=s2_cons(c); }
+
 static void swara_begin(int fresh)
 {
     vo_t *v=&ld.vo;
     int c=v->syl;
     v->cons=c;
     v->ct=v->cnt=0;
-    s2.c=0;
-    for (int i=0;i<(int)(sizeof S2_CONS/sizeof *S2_CONS);i++) if (S2_CONS[i].c==c) s2.c=&S2_CONS[i];
+    s2.c=s2_cons(c);
     /* half of a quick swara at least is its vowel */
-    s2.rate=(1000.0f/VX_SR)/(fm_clampf(sv.note_ms*(1.0f/170),.34f,1)*(1+.06f*lrand(&s2.seed)));
+    s2.rate=(1000.0f/VX_SR)/(fm_clampf(sv.note_ms*(1.0f/260),.25f,1)*(1+.06f*lrand(&s2.seed)));
     if (s2.c && s2.c->nf>0) bq_bandpass(&s2.noise,s2.c->nf,s2.c->nq);
-    s2.noise.z1=s2.noise.z2=0;
+    if (s2.lead<=0) s2.noise.z1=s2.noise.z2=0;
+    s2.ahead=s2.c ? .5f*s2.c->hold*s2.lead : 0;           /* (closed already: it opens nearer the beat) */
+    s2.lead=0;
+    s2.nx=0;
     if (fresh) s2.scoop=.030f+.012f*lrand(&s2.seed);      /* the voice arrives from half a semitone under */
     s2.held=0;
     s2.touch=s2.close=s2.rest=s2.sip=0;
@@ -122,22 +145,38 @@ static void swara_control(float hz)
 {
     vo_t *v=&ld.vo;
     const s2_cons_t *c=s2.c;
-    float t=v->ct*s2.rate, open=1, glide=0, dip=0;
+    float t=v->ct*s2.rate+s2.ahead, open=1, high=1, glide=0, dip=0;
     int front=v->cons=='R'||v->cons=='N';
     const s2_vowel_t *V=&S2_TRACT[ld.voice!=VX_SWARA][front];
     s2.burst=0;
     float breath=1;
     if (c) {
         open=sv_ramp(t,c->hold,1/c->rise);
+        high=sv_ramp(t,c->hold+6,1/(c->rise+16));          /* (measured: the bright part comes 20 ms after) */
         glide=1-sv_ramp(t,c->hold-6,.016f);
         dip=c->dip*(1-sv_ramp(t,c->hold,.02f))*sv_ramp(t,0,.05f);
         float edge=c->c=='S' ? .06f : .4f;
         s2.burst=c->nl*sv.diction*sv_ramp(t,c->n0,edge)*(1-sv_ramp(t,c->n1-1/edge*.5f,edge));
         breath+=4*c->breath*sv_ramp(t,c->hold-6,.1f)*(1-sv_ramp(t,c->hold+18,.025f));
     }
+    const s2_cons_t *x=ld.on ? s2.nx : 0;
+    if (x) {
+        float w=fm_clampf(.29f*sv.note_ms,18,150);
+        s2.lead=sv_ramp(1000.f*v->ct/VX_SR,sv.note_ms-w,1/w);
+        dip+=x->dip*s2.lead;
+        if (x->c=='S' && s2.lead>.3f) {
+            if (s2.burst<=0) bq_bandpass(&s2.noise,x->nf,x->nq);
+            s2.burst=x->nl*sv.diction*(s2.lead-.3f);
+        }
+    } else s2.lead=0;
     float hum=0;
     s2.held+=32/VX_SR;
-    float loud=ld.env*ld.vel*(.45f+.55f*ld.brs);
+    /* the lungs and the folds are never still: a slow unevenness, louder being brighter too */
+    s2.push[0]+=.012f*(lrand(&s2.seed)*.35f-s2.push[0]);
+    s2.push[1]+=.020f*(s2.push[0]-s2.push[1]);
+    s2.push[2]+=.030f*(s2.push[1]-s2.push[2]);     /* (smoothed twice: a shaking faster than lungs move is a grain) */
+    float push=s2.push[2];
+    float loud=ld.env*ld.vel*(.45f+.55f*ld.brs)*(1+1.5f*push);
     float ee=front, mouth=0, lift=1;
     if (s2.free) {
         /* An alapana: a voice's push, the mouth opening as the note grows and as it climbs; ri opens to aa; a joined
@@ -166,12 +205,13 @@ static void swara_control(float hz)
             if (u>.4f) s2.rest=s2.sip=0;
         }
     }
-    s2.high=(1-.45f*fm_clampf((hz-190)*(1.0f/520),0,1))*(1+.25f*fm_minf(sv.warmth,0));    /* a high or a bright note needs less push */
+    s2.high=(1-.60f*fm_clampf((hz-190)*(1.0f/690),0,1))*(1+.25f*fm_minf(sv.warmth,0));    /* a high or a bright note needs less push */
     s2.row=fm_clampf((2.75f-1.75f*loud+.7f*sv.warmth-.8f)*(1/.5f),0,2.99f);
-    s2.breath=.030f*(sv.air*(1/.029f))*breath*(1+1.2f*(1-loud));
-    /* pitch: slow drift, a middle flutter, and once a note is held a faint uneven sway (7 cents in all) */
-    s2.slow+=.006f*(lrand(&s2.seed)*.066f-s2.slow);
-    s2.mid+=.022f*(lrand(&s2.seed)*.028f-s2.mid);
+    s2.breath=0.006f*(sv.air*(1/.029f))*breath*(1+1.2f*(1-loud));
+    /* pitch: slow drift, a middle flutter, and once a note is held a faint uneven sway (docs/VOCAL.md) */
+    s2.slow+=.006f*(lrand(&s2.seed)*.050f-s2.slow);
+    s2.nerve+=.030f*(lrand(&s2.seed)*.06f-s2.nerve);
+    s2.mid+=.045f*(s2.nerve-s2.mid);       /* (a muscle follows it, smoothly) */
     s2.wave[0]+=.0236f*s2.wave[1]+.00036f*lrand(&s2.seed);
     s2.wave[1]-=.0236f*s2.wave[0]+.012f*s2.wave[1];
     s2.scoop*=.968f;
@@ -182,22 +222,29 @@ static void swara_control(float hz)
     float jaw=1+sv.open+s2.jaw+.05f*(loud-.55f)+mouth;
     const s2_vowel_t *A=s2.free?&S2_TRACT[ld.voice!=VX_SWARA][0]:V;     /* (ee slides toward aa in an alapana only) */
     for (int f=0;f<S2_N;f++) {
-        float F=A->f[f]+ee*(V->f[f]-A->f[f]), g=A->g[f]+ee*(V->g[f]-A->g[f]);
+        float F=A->f[f]+ee*(V->f[f]-A->f[f]), g=A->g[f]+ee*(V->g[f]-A->g[f])+(f==3||(f>3&&ld.voice!=VX_SWARA)?4.5f:f>3?1.0f:f==2?2.5f:0);
+        s2.sway[f]+=.014f*(lrand(&s2.seed)*.30f-s2.sway[f]);      /* the tongue and the throat, each its own */
+        F*=1+s2.sway[f];
         if (f==1) F*=jaw;
         if (f==2) F*=front?1:1+.5f*s2.jaw;
         if (s2.o && f && f<3) F*=f==1?.70f:.66f;     /* tom, nom: the lips round */
         if (c && f==2) F+=(c->f2-F)*glide;
         if (c && f==3) F+=(c->f3-F)*glide*.6f;
         if (c && f==1) F+=(300-F)*glide*.7f;
+        if (x && f==1) F+=(300-F)*s2.lead*.5f;
+        if (x && f==2) F+=(x->f2-F)*s2.lead*.8f;
+        if (x && f==3) F+=(x->f3-F)*s2.lead*.5f;
         if (f) F*=ld.voice==VX_SWARA ? sv.scale : sv.scale*(1/1.13f);
-        if (f==1) F=fm_maxf(F,hz*.98f);
+        float over=1;                      /* (a note above the mouth's first resonance carries it up, eased) */
+        if (f==1 && F<hz*.98f) { over=F/(hz*.98f); F=hz*.98f; }
         float shut=c ? (f==0||(f==1&&front) ? c->low : f==1 ? c->mid : c->high) : 1;
-        shut+=(1-shut)*open;
+        shut+=(1-shut)*(f>2?high:open);
+        if (x) shut*=1+s2.lead*((f<2 ? f ? x->mid : x->low : x->high)-1);
         shut*=1-hum*(f==0?.2f:f==1?.86f:.93f);
         float r=fm_expf(-FM_PI*(A->b[f]+ee*(V->b[f]-A->b[f])+hz*(f!=1?0:ld.voice==VX_SWARA?.10f:.28f))/VX_SR);
         s2.a1[f]=2*r*fm_cosf(FM_TWO_PI*F/VX_SR);
         s2.a2[f]=-r*r;
-        s2.goal[f]=(f&1?-1:1)*fm_expf(g*.1151293f)*(1-r*r)*.5f*shut*(A->level+ee*(V->level-A->level))*lift*(s2.o ? f<2?1.2f:.55f : 1);
+        s2.goal[f]=(f&1?-1:1)*fm_expf(g*.1151293f)*(1-r*r)*.5f*shut*(A->level+ee*(V->level-A->level))*lift*over*(1+push)*(s2.o ? f<2?1.2f:.55f : 1);
     }
 }
 
@@ -213,8 +260,8 @@ static float swara_sample(float hz)
     s2.ph+=hz*(1+s2.pitch+s2.jit)*(1.0f/VX_SR);
     if (s2.ph>=1) {
         s2.ph-=1;
-        s2.jit=.0045f*lrand(&s2.seed);
-        s2.shim=1+.045f*lrand(&s2.seed);
+        s2.jit+=.35f*(0.002f*lrand(&s2.seed)-s2.jit);
+        s2.shim=1+0.005f*lrand(&s2.seed);
     }
     float p=s2.ph*512, n=lrand(&s2.seed);
     int i=(int)p&511, k=(int)s2.row;

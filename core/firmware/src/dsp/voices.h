@@ -72,6 +72,8 @@ void vx_lead_on(float hz, float vel);     /* vel 0..1 */
 void vx_lead_pitch(float hz);
 void vx_swara_seek(int samples);
 void vx_swara_length(int ms);
+void vx_swara_next(int c);              /* the swara after this one (0: none), after vx_lead_on */
+void vx_lead_roll(float pulse, float len);   /* the jalatharangam's next note: samples between the strokes that keep it alive, its length */
 void vx_lead_syll(int c);   /* (v14) the singer's next syllable: 'S' 'R' 'G' 'M' 'P' 'D' 'N' its swara, else akaram */
 /* a singer in an alapana: 0 aa, 'h' na, 'd' da, 't' ta, 'R' ri, for the next vx_lead_on; a note joined on the same
  * breath (0..1: how marked); the breath taken before the next phrase. Other voices: ignored. */

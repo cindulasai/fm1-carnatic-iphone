@@ -43,3 +43,5 @@ The inherited FM-1 platform code does not enable the Bluetooth / Wi-Fi radio of 
 The eight raga spaces and short phrase seeds are original project material by cindulasai. Carnatic theory references informed the design; no composition, sample bank or recording is included. FM1 Carnatic reuses the upstream engine and platform code identified in the table above, with its notices intact.
 
 The inherited FM1 Dark DSP modules and their notices remain in this source tree. No LIRA-8 code, sample or sound bank is included. The source tree's Niagara Drift adaptation remains subject to its retained GPL-3.0-only notice; the Carnatic recipes keep the drive amount at zero.
+
+The mridangam's stroke numbers were measured from the [Mridangam Stroke Dataset 1.5](https://zenodo.org/records/4068196) by Akshay Anantapadmanabhan, CC BY 3.0; no recording from it is included.

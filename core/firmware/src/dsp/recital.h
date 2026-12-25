@@ -124,8 +124,8 @@ static void string_attack(int v,float hz,float velocity)
     int m=v==VX_MANDOLIN;
     float p=m ? t[0] : t[2];
     string_tune(v,hz,1);
-    ks_pluck(&vn,.46f*velocity,.16f-.095f*p,.055f+.04f*p);
-    solo.pick=.06f*velocity*(1+.8f*p);
+    ks_pluck(&vn,.46f*velocity,(.16f-.095f*p)*(1+.16f*hand.spot),(.055f+.04f*p)*(1+.3f*hand.push));
+    solo.pick=.06f*velocity*(1+.8f*p)*(1+.3f*hand.push);
     solo.previous=hz;
 }
 
@@ -183,7 +183,7 @@ static void sax_reset(void)
 
 static void sax_attack(float hz, float vel, int fresh)
 {
-    sax.chiff = 0.6f + 0.4f * vel;
+    sax.chiff = (0.6f + 0.4f * vel) * (1.0f + 0.25f * hand.spot);
     sax.steady = 0;
     if (fresh) {
         sax.slow = hz;

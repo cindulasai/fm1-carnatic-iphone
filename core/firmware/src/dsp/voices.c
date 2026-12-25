@@ -214,14 +214,15 @@ static float bq_tick(bq_t *q, float x)
 #ifndef FL_OUT
 #define FL_OUT 0.475f   /* (v12: as loud as v11's flute, -20 dBFS rms at vel 1: the voices' balance kept) */
 #endif
+#define FL_DARK 0.24f          /* the breath's noise: two lowpasses near 2 kHz */
 #ifndef FL_NOISE
-#define FL_NOISE 0.1f
+#define FL_NOISE 0.05f
 #endif
 #ifndef FL_REG               /* the register: the low notes soft, the tara strong (about 3 dB an octave) */
 #define FL_REG fm_sqrtf(fm_minf(hz, 1175.0f) * (1.0f / 587.33f))   /* (to tara Sa's octave: the flute's top) */
 #endif
 #ifndef FL_CHIFF
-#define FL_CHIFF 0.15f
+#define FL_CHIFF 0.08f
 #endif
 #ifndef VN_NOISE
 #define VN_NOISE 0.04f
@@ -238,6 +239,26 @@ static float bq_tick(bq_t *q, float x)
 static float ld_mem[5][DL_LEN] VX_POOL;                 /* violin neck, bridge; (the guitar's second polarisation); spare */
 static float vn_mem[KS_LEN] VX_POOL;                    /* the veena's string */
 static ks_t vn;
+/* The player's hand: no two notes are struck, bowed or blown alike. Each note a little stronger or weaker (push, sd 1:
+ * about 1 dB) and at a slightly different spot (spot, sd 1); the tone follows as the instrument's does
+ * (docs/HAND.md). Its own dice, so no other player's noise moves. */
+#define HAND_DB 1.0f
+static struct { uint32_t rs; float push, spot; } hand;
+static float hand_roll(void)
+{
+    float a = 0.0f;
+    int i;
+    for (i = 0; i < 3; i++) {
+        hand.rs = hand.rs * 1664525u + 1013904223u;
+        a += (float)(hand.rs >> 8) * (1.0f / 8388608.0f) - 1.0f;
+    }
+    return fm_clampf(a, -2.0f, 2.0f);
+}
+static int hand_plays(int v)
+{
+    return v == VX_VIOLIN || v == VX_FLUTE || v == VX_GUITAR || v == VX_NADASWARAM || v == VX_MANDOLIN || v == VX_SAX ||
+           v == VX_SLIDE;
+}
 #include "recital.h"
 typedef struct { dl_t neck, bridge; float lp, nz, bo, bt, fn, fb, k, ce, ch, eh[128]; int in, ib, lh, hold, run; uint32_t rs, n; bq_t hill; } bw_t;   /* a bowed string: its two
                      * halves, bridge, body; the rosin's lowpass (nz), the bow's place (bo, gliding to bt), the rosin's
@@ -259,7 +280,7 @@ static struct {
     float hz, target, prev;                             /* the pitch now; where this block's glide ends; the last */
     float env, vel;                               /* the bow or breath, 0..1; its level when held */
     float br, brs;                                      /* the nadaswaram's breath asked, and smoothed (30 ms) */
-    float fc, fs, frc, frs, fch, fn1, fn2;              /* the flute: its phasor and its turn a sample, chiff, breath-noise filters */
+    float fc, fs, frc, frs, fch, fn1, fn2, fn3;              /* the flute: its phasor and its turn a sample, chiff, breath-noise filters */
     float fq[8];                                        /* the flute: its waveform, a polynomial in cos (every 32 samples) */
     int fcnt;
     vo_t vo;                                        /* (v14) the singer */
@@ -316,7 +337,7 @@ static void guitar_tone(int ch, const float t[4])
 
 static void guitar_tune(float hz)
 {
-    float a = fm_clampf(gt_a(hz) + gt.bright, 0.35f, 0.96f), t = gt_t60(hz) * gt.ring;
+    float a = fm_clampf(gt_a(hz) + gt.bright + 0.02f * hand.push, 0.35f, 0.96f), t = gt_t60(hz) * gt.ring;
     gt_body += 0.08f * (gt.body - gt_body);
     gt_direct = 0.62f - 0.16f * gt_body;
     gt_air = 0.55f * (1.0f + gt_body);
@@ -390,6 +411,7 @@ static void reed_init(reed_t *r)
  * the shorter instrument without transposing the player's notes. */
 typedef struct { float tip, bore, bell, air, gain; } ng_colour_t;
 static ng_colour_t ng_now, ng_goal;
+static float ng_force;                                  /* how hard this note is blown: the reed's edges with it */
 static void nadaswaram_tone(int ch, const float t[4])
 {
     static const ng_colour_t style[] = {
@@ -436,7 +458,7 @@ static float blep(float t, float dt)                    /* a band-limited step's
     return 0.0f;
 }
 /* the reed through the cone, the bell, the bore's formant: e the blowing (0..1), the swell's brightness with it */
-static float reed(reed_t *r, float hz, float e)
+static float reed(reed_t *r, float hz, float e, float force)
 {
     static const ng_colour_t fixed = {NG_L0, 0, 0.8818f, NG_NOISE, 1};
     const ng_colour_t *c = r == &ng ? &ng_now : &fixed;
@@ -452,7 +474,7 @@ static float reed(reed_t *r, float hz, float e)
         t += 1.0f;
     y = (r->ph < d ? 1.0f : -1.0f) + blep(r->ph, dt) - blep(t, dt) - (2.0f * d - 1.0f);
     y += c->air * frand() * (r->ph < d ? 0.3f : 1.0f);  /* breath: through the reed while it is open */
-    a = fm_minf(FM_TWO_PI * (1500.0f + (NG_LP - 1500.0f) * e * e) * (1.0f / VX_SR), 1.0f);   /* a swell brightens */
+    a = fm_minf(FM_TWO_PI * (1500.0f + (NG_LP - 1500.0f) * e * e * force) * (1.0f / VX_SR), 1.0f);   /* a swell brightens */
     r->lp = fm_flush(r->lp + a * (y - r->lp));
     y = r->lp;
     r->hy = fm_flush(c->bell * (r->hy + y - r->hx));     /* the bell: first-order highpass at NG_HP */
@@ -469,7 +491,7 @@ static float reed(reed_t *r, float hz, float e)
     }
     return y * e;
 }
-static float nadaswaram(float hz) { return reed(&ng, hz, ld.env * ld.brs) * (0.035f + 0.025f * ld.vel) * (1.0f + ng.shim) * ng_now.gain; }
+static float nadaswaram(float hz) { return reed(&ng, hz, ld.env * ld.brs, ng_force) * (0.025f + 0.0382f * ld.vel) * (1.0f + ng.shim) * ng_now.gain; }
 
 static float clamp_hz(float hz, float keep) { return hz == hz ? fm_clampf(hz, 50.0f, 1600.0f) : keep; }
 
@@ -536,14 +558,15 @@ static float veena_tick(void)
 
 /* The contour stays in the composer's octave. Change register even on a held note, without a new attack. */
 static float flute_reg;
+static int fl_rest;                                     /* a note after a rest, still speaking */
 /* Gains set once per edit. HOLLOW favours odd partials above the fundamental. Cap the
  * combined boost to keep the hardest-blown notes balanced with the rest of the concert. */
-static float fl_weight[8], fl_air, fl_chiff;
+static float fl_weight[8], fl_air, fl_chiff, fl_blow, fl_bloom, fl_step[8];
 static void flute_tone(int ch, const float t[4])
 {
     /*                     venu  Mali  bass  airy */
     static const float edge[] = {1, 2, 0.55f, 0.7f, 1};
-    static const float air[] = {1, 1, 3, 4, 1.5f};
+    static const float air[] = {1, 1, 3, 5, 1.5f};
     static const float attack[] = {1, 2.25f, 1, 0.8f, 1.5f};
     float bright = edge[ch] * (1.0f + 0.65f * t[1]);
     int k;
@@ -552,7 +575,7 @@ static void flute_tone(int ch, const float t[4])
         float hollow = 1.0f + (k & 1 ? -0.55f : 0.55f) * t[3];
         fl_weight[k] = fl_weight[0] * fm_minf(2.4f, bright * hollow);
     }
-    fl_air = FL_OUT * FL_NOISE * air[ch] * (1.0f + 0.7f * t[0]);
+    fl_air = FL_OUT * FL_NOISE * air[ch] * (1.0f + (t[0] > 0.0f ? 3.0f : 0.7f) * t[0]);   /* (quiet at the middle, all the breath one wants above) */
     fl_chiff = FL_OUT * FL_CHIFF * attack[ch] * (1.0f + 0.95f * t[2]);
 }
 
@@ -560,7 +583,7 @@ static void flute_tone(int ch, const float t[4])
  * friction and the half-period detector independent of the body response. */
 typedef struct { float stroke, edge, rosin, body, wood; } vn_colour_t;
 static vn_colour_t vn_now, vn_goal;
-static float vn_gain, vn_noise, vn_edge, vn_lp;
+static float vn_gain, vn_noise, vn_edge, vn_lp, vn_light;   /* light: a light bow's duller tone */
 static bq_t vn_mid;
 
 static void violin_tone(int ch, const float t[4])
@@ -632,7 +655,7 @@ static struct {
     uint32_t rs;
     float place, wob, shim, tint[2];     /* the bow's place, the pitch, the level, the 2nd and 3rd harmonics, wandering */
     float bite;                          /* 1 as a stroke or a breath begins, gone in ~40 ms */
-    float over[3], low, lift, bend;      /* the flute's overtones and slow noise; 1 + shim, 1 + wob */
+    float over[3], lift, bend, swell, tide;      /* the flute's overtones; 1 + shim, 1 + wob */
     bq_t body[3];
 } live;
 #define LIVE_PLACE 0.1f       /* the bow drifts along the string within a stroke (sd 1.1 %): no harmonic stays silent */
@@ -649,6 +672,8 @@ static void live_wander(int bow_)            /* every 128 samples, only while on
         live_drift(&live.place, LIVE_PLACE);
         return;
     }
+    live.tide = fm_flush(live.tide + 0.010f * (2.2f * lrand(&live.rs) - live.tide));   /* the breath's own swell: ~0.3 s, 0.8 dB */
+    live.swell = 1.0f + live.tide;
     live_drift(&live.tint[0], 0.8f);
     live_drift(&live.tint[1], 0.8f);
     live.over[0] = (1.0f + live.tint[0]) * (1.0f + 1.6f * live.bite);     /* the octave speaks first */
@@ -659,7 +684,7 @@ static void live_reset(void)
 {
     for (int k = 0; k < 3; k++)
         live.body[k].z1 = live.body[k].z2 = 0.0f;
-    live.low = 0.0f, live.lift = live.bend = 1.0f;
+    live.lift = live.bend = live.swell = 1.0f, live.tide = 0.0f;
     live.over[0] = live.over[1] = live.over[2] = 1.0f;
     live.place = live.wob = live.shim = live.tint[0] = live.tint[1] = live.bite = 0.0f;
     live.n = 0;
@@ -709,6 +734,7 @@ void vx_lead(int v)
         live_reset();
         swara_reset();
         family = (family_state_t){0};
+        bowls_reset();
         solo = (solo_t){0};
         sax_reset();
         fx = (effect_t){0};
@@ -756,6 +782,12 @@ void vx_lead_on(float hz, float vel)
     vel = vel > 0.0f ? fm_minf(vel, 1.0f) : 0.0f;       /* (NaN: 0) */
     if (vel <= 0.0f)
         return;
+    hand.push = hand.spot = 0.0f;
+    if (hand_plays(ld.voice)) {
+        hand.push = hand_roll(), hand.spot = hand_roll();
+        vel = fm_minf(vel * fm_expf(0.1151f * HAND_DB * hand.push * (ld.voice == VX_VIOLIN ? 0.5f : 1.0f)), 1.0f);   /* (the bow's
+                                                * weight and its speed both follow: half does) */
+    }
     ld.target = ld.prev = hz;
     ld.hz = lead_register(hz);
     ld.vel = vel;
@@ -763,6 +795,7 @@ void vx_lead_on(float hz, float vel)
     ais.attack = 1.0f;
     live.bite = 1.0f, live.n = 0;
     if (ld.voice >= VX_KEYS && ld.voice<=VX_FUSION) family.decay=family.transient=1;
+    if (ld.voice == VX_JALA) bowls_note(hz, vel, colour_bank[VX_JALA - VX_KEYS].k);
     if (ld.voice == VX_SAX)
         sax_attack(hz, vel, !ld.on && ld.env < 0.1f);
     if (ld.voice == VX_MANDOLIN || ld.voice == VX_CHITRAVINA)
@@ -773,18 +806,27 @@ void vx_lead_on(float hz, float vel)
     } else if (ld.voice == VX_GUITAR || ld.voice == VX_SLIDE) {
         gt_body = gt.body;
         guitar_tune(hz);
-        ks_pluck(&gs_h, (1.0f - gt.share) * GT_AMP * vel, gt.pos, gt.noise);
-        ks_pluck(&gs_v, gt.share * GT_AMP * vel, gt.pos, gt.noise);
+        float pos = gt.pos * (1.0f + 0.16f * hand.spot), rough = gt.noise * (1.0f + 0.3f * hand.push);
+        ks_pluck(&gs_h, (1.0f - gt.share) * GT_AMP * vel, pos, rough);
+        ks_pluck(&gs_v, gt.share * GT_AMP * vel, pos, rough);
     } else if (ld.voice == VX_NADASWARAM) {
         ng.fast = ld.on || ld.env > 0.1f ? 1.0f : 0.0f;  /* in a phrase: tongued; from silence: a swell */
         if (ld.on)
-            ld.env *= 0.6f;                             /* (measured: note changes dip ~3 dB, < 10 ms) */
+            ld.env *= 0.6f + 0.1f * hand.spot;                             /* (measured: note changes dip ~3 dB, < 10 ms) */
     } else if (ld.on)
-        ld.env *= 0.6f;                                 /* a bow change, a tongued note: a short dip */
+        ld.env *= 0.6f + 0.1f * hand.spot;                                 /* a bow change, a tongued note: a short dip */
     if (ld.voice == VX_VIOLIN || ld.voice == VX_ELECTRIC || ld.voice == VX_VIOLA)
         lb.bt = VN_BPOS * xrand(&lb.rs), lb.n = 0, lb.hold = 1102, lb.run = 0;                    /* each bow lands a little nearer the bridge or the board */
+    if (ld.voice == VX_VIOLIN)
+        vn_light = fm_clampf(2.2f * (0.76f - vel), 0.0f, 0.6f);
+    if (ld.voice == VX_NADASWARAM) {
+        ng_force = vel * (1.0f / 0.76f) * vel * (1.0f / 0.76f);
+        ng_force = fm_minf(ng_force * ng_force, 1.3f);
+    }
+    if (ld.voice == VX_FLUTE && fresh)
+        fl_rest = 1, fl_bloom = 0.0f;
     if (ld.voice == VX_FLUTE)
-        ld.fch = ld.on ? 0.5f : 1.0f, ld.fcnt = 0;
+        ld.fch = (ld.on ? 0.5f : 1.0f) * (1.0f + 0.25f * hand.spot), ld.fcnt = 0;
     if (vx_singer(ld.voice)) swara_begin(fresh);
     ld.on = 1;
 }
@@ -792,6 +834,7 @@ void vx_lead_on(float hz, float vel)
 void vx_lead_pitch(float hz) { ld.target = clamp_hz(hz, ld.target); }
 void vx_lead_breath(float b) { ld.br = b == b ? fm_clampf(b, 0.3f, 1.0f) : ld.br; }
 void vx_lead_off(void) { ld.on = 0; }
+void vx_lead_roll(float pulse, float len) { jt.pulse = pulse, jt.left = len; }
 void vx_lead_syll(int c) {
     swara_free(0);
     ld.vo.syl = c == 'S' || c == 'R' || c == 'G' || c == 'M' || c == 'P' || c == 'D' || c == 'N' ? c : 0; }
@@ -837,7 +880,7 @@ static float violin2(bw_t *b, float br, float hiss)
               + (g[2] * bq_tick(&live.body[0], br) + g[3] * bq_tick(&live.body[1], br) + g[4] * bq_tick(&live.body[2], br));
     y += vn_noise * (0.6f + 1.2f * live.bite) * (1.0f + 0.3f * rosin) * hiss;
     vn_lp = fm_flush(vn_lp + 0.27f * (y - vn_lp));         /* the presets' and knobs' body and wood, as the first violin had */
-    y += vn_now.body * (2.0f * mid - 0.17f * y) + vn_now.wood * (vn_lp - y) * 0.64f;
+    y += vn_now.body * (2.0f * mid - 0.17f * y) + (vn_now.wood * 0.64f + vn_light) * (vn_lp - y);
     return y * vn_gain / (1.0f + 0.6f * edge * edge);
 }
 
@@ -978,7 +1021,9 @@ static float lead(float hz)
         }
         return nadaswaram(hz * (1.0f + ng.wob));
     }
-    ld.env += ((ld.on ? 1.0f : 0.0f) - ld.env) * (ld.on ? (ld.voice == VX_FLUTE ? 0.002f : 0.0006f) : 0.0012f);
+    ld.env += ((ld.on ? 1.0f : 0.0f) - ld.env) * (ld.on ? (ld.voice == VX_FLUTE ? (fl_rest ? 0.0006f : 0.002f) : 0.0006f) : 0.0012f);
+    if (fl_rest && ld.env > 0.9f)
+        fl_rest = 0;
     ld.brs = fm_flush(ld.brs + (ld.br - ld.brs) * (1.0f / (0.03f * VX_SR)));   /* (the flute's breath; 30 ms) */
     if (ld.voice == VX_VIOLIN) {
         if ((lb.n & 31) == 0) {
@@ -992,11 +1037,13 @@ static float lead(float hz)
         }
         return bow_lead(hz * live.bend, ld.env * live.lift, ld.vel) * VN_OUT;
     }
-    {   /* flute: an open pipe (both ends open: every harmonic; measured on a master's held notes the fundamental
-         * strongest, ~5 dB less each harmonic), brighter blown harder; the jet's breath noise beside it, pulsing with the
-         * tone; a chiff of breath as a note speaks */
-        static const float FULL[8] = {1.0f, 0.224f, 0.0708f, 0.0708f, 0.0178f, 0.0178f, 0.0063f, 0.0050f};
-        static const float SOFT[8] = {1.0f, 0.089f, 0.0158f, 0.0158f, 0.0016f, 0.0016f, 0.0003f, 0.0002f};
+    {   /* flute: an open pipe, additive. Its overtones by register, as Carnatic players' held notes measure (docs/
+         * FLUTE_VIOLIN.md): a low note richer, a high one nearly pure; fewer of them blown softly. The breath's noise under
+         * it falls away above 2 kHz, follows the blowing, and leads as a note speaks */
+        static const float REG[3][8] = {{1.0f, 0.224f, 0.120f, 0.100f, 0.040f, 0.030f, 0.016f, 0.014f},    /* 330 Hz */
+                                        {1.0f, 0.224f, 0.0708f, 0.0708f, 0.0178f, 0.0178f, 0.0063f, 0.0050f},   /* 587: the master's */
+                                        {1.0f, 0.085f, 0.020f, 0.008f, 0.0025f, 0.0018f, 0.001f, 0.001f}};  /* 950 */
+        static const float SOFT[8] = {1.0f, 0.40f, 0.22f, 0.22f, 0.09f, 0.09f, 0.05f, 0.04f};      /* of those, blown softly */
         float s = 0.0f, n, ph, s1;
         int k;
         if ((ld.fcnt++ & 31) == 0) {   /* the weights move with the breath (30 ms) and the pitch: every 32 samples */
@@ -1006,13 +1053,17 @@ static float lead(float hz)
             if ((live.n++ & 3) == 0)
                 live_wander(0);
             hz *= live.bend;
-            float br = ld.env * ld.brs * ld.vel * 1.4f, reg = FL_REG * FL_OUT * ld.vel * live.lift, w;   /* (the master's spectrum at vel 0.7, the
+            fl_bloom += (1.0f / 220.0f) * ((ld.on ? 1.0f : 0.0f) - fl_bloom);          /* (the tone opens over ~150 ms) */
+            float br = ld.env * ld.brs * ld.vel * live.swell * (1.15f + 0.25f * fl_bloom), reg = FL_REG * FL_OUT * ld.vel * live.lift * live.swell, w;   /* (the master's spectrum at vel 0.7, the
                                                      * alapana's; brightness grows as the square: soft, nearly a sine) */
-            int p;
+            float at = hz < 587.0f ? fm_clampf((hz - 330.0f) * (1.0f / 257.0f), 0.0f, 1.0f) : 1.0f + fm_minf((hz - 587.0f) * (1.0f / 363.0f), 1.0f);
+            float aim[8];
+            int row = at < 1.0f ? 0 : 1, p;
+            at -= (float)row;
             for (p = 0; p < 8; p++)
-                ld.fq[p] = 0.0f;
+                aim[p] = 0.0f;
             for (k = 0; k < 8; k++) {   /* (all eight inside the band: the pitch is held to 1600 Hz, 8 x 1600 < 0.45 SR) */
-                w = (SOFT[k] + (FULL[k] - SOFT[k]) * br * br) * reg * fl_weight[k];
+                w = (REG[row][k] + (REG[row + 1][k] - REG[row][k]) * at) * (SOFT[k] + (1.0f - SOFT[k]) * br * br) * reg * fl_weight[k];
                 if (k)                               /* the overtones speak first, then wander on their own */
                     w *= live.over[k < 3 ? k - 1 : 2];
                 if (ais.active[VX_FLUTE] && k) {
@@ -1022,11 +1073,11 @@ static float lead(float hz)
                                               k == 2 ? 0.02f + 0.06f * low + 0.1f * puff : 0);
                 }
                 for (p = 0; p <= k; p++)
-                    ld.fq[p] += w * U[k][p];
+                    aim[p] += w * U[k][p];
             }
-            /* slow noise turned by the tone itself: breath gathered about the note, as the pipe gathers it */
-            live.low = fm_flush(live.low + 0.32f * (1.035f * lrand(&live.rs) - live.low));
-            ld.fq[0] += fl_air * live.low * ld.vel * 1.2f;
+            for (p = 0; p < 8; p++)                  /* (moved there evenly: in steps they hiss) */
+                fl_step[p] = (aim[p] - ld.fq[p]) * (1.0f / 32.0f);
+            fl_blow = fl_air * ld.vel * (1.0f / 0.7f);      /* (the noise keeps its place under the tone, soft or loud: measured) */
             ph = fm_minf(hz, 0.45f * VX_SR) * (1.0f / VX_SR);
             ld.frc = fm_sin_turns(ph + 0.25f), ld.frs = fm_sin_turns(ph);
             ph = 1.5f - 0.5f * (ld.fc * ld.fc + ld.fs * ld.fs);   /* (the phasor kept on the unit circle) */
@@ -1035,28 +1086,31 @@ static float lead(float hz)
         ph = ld.fc * ld.frc - ld.fs * ld.frs;               /* the phasor turned: cos and sin of the phase */
         ld.fs = s1 = ld.fs * ld.frc + ld.fc * ld.frs;
         ld.fc = ph;
+        for (k = 0; k < 8; k++)
+            ld.fq[k] += fl_step[k];
         s = ld.fq[7];
         for (k = 6; k >= 0; k--)
             s = s * ph + ld.fq[k];
         s *= s1;
         n = lrand(&lb.rs);                                 /* (the violin's stream: never both at once) */
-        ld.fn1 += 0.5f * (n - ld.fn1);                     /* (~5 kHz lowpass; driven by the noise: no denormal) */
-        ld.fn2 += 0.085f * (ld.fn1 - ld.fn2);              /* (~600 Hz highpass) */
-        n = ld.fn1 - ld.fn2;
+        ld.fn1 += FL_DARK * (n - ld.fn1);                  /* (two lowpasses near 2 kHz; driven by the noise: no denormal) */
+        ld.fn3 += FL_DARK * (ld.fn1 - ld.fn3);
+        ld.fn2 += 0.085f * (ld.fn3 - ld.fn2);              /* (~600 Hz highpass) */
+        n = ld.fn3 - ld.fn2;
         ld.fch = fm_flush(ld.fch * 0.9991f);                      /* (the chiff: ~25 ms) */
         ph = ld.env * ld.brs;
-        return ph * s + n * (ph * fl_air * (0.7f + 0.3f * s1) + fl_chiff * ld.fch);
+        return ph * s + n * (ph * fl_blow * (0.7f + 0.3f * s1) + fl_chiff * ld.vel * ld.fch);
     }
 }
 
 /* ------------------------------------------------------------------ mridangam ---
- * Right head: five harmonic modes (C. V. Raman: the loaded membrane's lowest modes fall on harmonics 1..5) as decaying
- * phasors, the stroke choosing each mode's level and decay, over a short click. Left head: a sine whose pitch settles
- * (thom) or is pressed up (gumki), over a thud. */
-#define MR_NV 4
-#define MR_NM 5
+ * Each stroke: its six strongest modes as decaying phasors over a short click, fitted to real strokes. The right head
+ * rings Sa's harmonics 2..5 (C. V. Raman: the loaded membrane's lowest modes are harmonic). Gumki: a sine pressed up,
+ * over a thud. */
+#define MR_NV 4                 /* three for the right head in turn, the last the left head's */
+#define MR_NM 6
 typedef struct {
-    float re[MR_NM], im[MR_NM], c[MR_NM], s[MR_NM], d[MR_NM], click, cd, clp;
+    float re[MR_NM], im[MR_NM], c[MR_NM], s[MR_NM], click, cd, clp, col;   /* c, s: the turn and the decay in one */
     int modes;  /* upper bound on still-ringing modes, reset at each strike */
 } mr_voice_t;
 static mr_voice_t mr[MR_NV];
@@ -1066,41 +1120,90 @@ static struct {
 } th;
 static float mr_level;
 
-typedef struct { float amp[MR_NM], t60[MR_NM], click, click_ms; } mr_stroke_t;
-static const mr_stroke_t MR[6] = {                     /* nam, dhin, chapu, dheem, ki, ta */
-    {{0.30f, 0.55f, 1.00f, 0.45f, 0.25f}, {0.35f, 0.50f, 0.60f, 0.35f, 0.25f}, 0.50f, 2.0f},
-    {{1.00f, 0.45f, 0.25f, 0.12f, 0.06f}, {0.70f, 0.55f, 0.40f, 0.30f, 0.20f}, 0.30f, 2.5f},
-    {{0.10f, 1.00f, 0.15f, 0.55f, 0.10f}, {0.40f, 1.10f, 0.40f, 0.80f, 0.30f}, 0.40f, 1.5f},
-    {{1.00f, 0.70f, 0.35f, 0.15f, 0.08f}, {1.30f, 0.90f, 0.60f, 0.40f, 0.30f}, 0.20f, 3.0f},
-    {{0.50f, 0.30f, 0.10f, 0.00f, 0.00f}, {0.04f, 0.03f, 0.02f, 0.02f, 0.02f}, 0.80f, 1.5f},
-    {{0.30f, 0.40f, 0.20f, 0.10f, 0.00f}, {0.035f, 0.03f, 0.025f, 0.02f, 0.02f}, 0.90f, 1.2f},
+typedef struct { float ratio[MR_NM], amp[MR_NM], t60[MR_NM], click, click_ms, col; } mr_stroke_t;
+/* Fitted to the Mridangam Stroke Dataset's isolated strokes (docs/KUTCHERI.md): ratios to tara Sa, levels, T60 (s) */
+static const mr_stroke_t MR[8] = {
+    {{1.000f, 1.500f, 2.500f, 3.000f, 3.470f, 4.520f}, {0.267f, 0.360f, 1.166f, 0.316f, 0.460f, 1.399f},
+     {0.550f, 0.400f, 0.222f, 0.199f, 0.153f, 0.108f}, 14.625f, 15.0f, 0.27f},   /* nam */
+    {{1.000f, 3.470f, 1.500f, 4.520f, 0.550f, 2.500f}, {0.237f, 0.374f, 0.708f, 0.743f, 0.608f, 0.550f},
+     {1.098f, 0.421f, 0.421f, 0.274f, 0.199f, 0.178f}, 7.465f, 15.0f, 0.17f},   /* dhin */
+    {{1.000f, 1.500f, 0.550f, 4.520f, 3.470f, 2.500f}, {0.412f, 0.621f, 0.386f, 0.960f, 0.518f, 1.218f},
+     {0.560f, 0.404f, 0.385f, 0.312f, 0.312f, 0.193f}, 12.729f, 15.0f, 0.19f},   /* chapu */
+    {{1.000f, 0.375f, 2.000f, 3.470f, 1.500f, 2.500f}, {0.396f, 1.115f, 0.160f, 0.124f, 1.880f, 0.414f},
+     {0.789f, 0.536f, 0.397f, 0.316f, 0.266f, 0.185f}, 12.287f, 3.4f, 0.13f},   /* dheem */
+    {{1.000f, 1.500f, 0.550f, 3.470f, 2.500f, 4.520f}, {0.076f, 0.126f, 0.064f, 0.064f, 0.197f, 0.139f},
+     {0.229f, 0.184f, 0.184f, 0.113f, 0.102f, 0.100f}, 1.165f, 15.0f, 0.24f},   /* ki */
+    {{0.375f, 1.000f, 1.500f, 0.550f, 4.520f, 3.000f}, {0.028f, 0.051f, 0.117f, 0.057f, 0.104f, 0.219f},
+     {0.371f, 0.258f, 0.173f, 0.110f, 0.109f, 0.096f}, 1.440f, 5.0f, 0.10f},   /* ta */
+    {{0.550f, 0.375f, 1.500f, 2.000f, 1.000f, 2.500f}, {0.043f, 0.049f, 0.097f, 0.082f, 0.521f, 0.140f},
+     {0.450f, 0.307f, 0.307f, 0.180f, 0.145f, 0.100f}, 4.944f, 15.0f, 0.10f},   /* tha */
+    {{1.000f, 0.375f, 2.000f, 1.500f, 0.550f, 2.500f}, {0.243f, 0.786f, 0.116f, 0.559f, 0.941f, 0.375f},
+     {0.457f, 0.440f, 0.327f, 0.263f, 0.159f, 0.124f}, 15.271f, 2.0f, 0.10f},   /* thom */
 };
 
 static float t60_mul(float t60) { return fm_powf(0.001f, 1.0f / (t60 * VX_SR)); }
 
-static void right_head(int k, float vel)
+/* No two strokes land on the same spot: each mode's level moves a little (measured between equal strokes: 1-2 dB
+ * in the low modes, 2-3 dB in the high ones and the click). Its own dice, so no other player's noise moves. */
+static uint32_t mr_dice[3];                            /* the mridangam's, the ghatam's, the kanjira's */
+static float mr_roll(uint32_t *dice)                              /* -1..1 */
 {
-    mr_voice_t *v = &mr[mr_next];
+    *dice = *dice * 1664525u + 1013904223u;
+    return (float)(*dice >> 8) * (1.0f / 8388608.0f) - 1.0f;
+}
+
+static float mr_spot(uint32_t *dice, float db)
+{
+    float a = 0.0f;
+    int i;
+    for (i = 0; i < 3; i++)
+        a += mr_roll(dice);
+    return fm_expf(0.1151f * db * a);                   /* (three dice: sd 1) */
+}
+
+/* A stroke's turns at this sruti, worked out at its first strike: a strike must not cost a block. */
+static struct { float sa, c[MR_NM], s[MR_NM], cd; } mr_tune[8];
+
+static void head(mr_voice_t *v, int k, float vel)
+{
     const mr_stroke_t *p = &MR[k];
-    float f0 = 2.0f * sa_hz;                            /* tara Sa */
     int m;
-    mr_next = (mr_next + 1) % MR_NV;
+    if (mr_tune[k].sa != sa_hz) {
+        mr_tune[k].sa = sa_hz;
+        mr_tune[k].cd = t60_mul(p->click_ms * 0.001f);
+        for (m = 0; m < MR_NM; m++) {
+            float w = FM_TWO_PI * 2.0f * sa_hz * p->ratio[m] / VX_SR, d = t60_mul(p->t60[m]);
+            mr_tune[k].c[m] = d * fm_cosf(w);
+            mr_tune[k].s[m] = d * fm_sinf(w);
+        }
+    }
     v->modes = MR_NM;
     for (m = 0; m < MR_NM; m++) {
-        float w = FM_TWO_PI * f0 * (float)(m + 1) / VX_SR;
-        v->re[m] = p->amp[m] * vel;
-        v->im[m] = 0.0f;
-        v->c[m] = fm_cosf(w);
-        v->s[m] = fm_sinf(w);
-        v->d[m] = t60_mul(p->t60[m]);
+        v->im[m] = p->amp[m] * vel * mr_spot(&mr_dice[0], p->ratio[m] < 1.8f ? 1.3f : 2.2f);
+        if (m & 1) v->im[m] = -v->im[m];
+        v->re[m] = 0.0f;                                /* (a struck skin starts from rest) */
+        v->c[m] = mr_tune[k].c[m];
+        v->s[m] = mr_tune[k].s[m];
     }
-    v->click = p->click * vel;
-    v->cd = t60_mul(p->click_ms * 0.001f);
+    v->click = p->click * vel * mr_spot(&mr_dice[0], 2.2f);
+    v->cd = mr_tune[k].cd;
+    v->col = p->col;
     v->clp = 0.0f;
+}
+
+static void right_head(int k, float vel)
+{
+    head(&mr[mr_next], k, vel);
+    mr_next = (mr_next + 1) % (MR_NV - 1);
 }
 
 static void left_head(int k, float vel)
 {
+    if (k != VX_MR_GUMKI) {
+        head(&mr[MR_NV - 1], k == VX_MR_THA ? 6 : 7, vel);
+        th.d = t60_mul(0.03f);                          /* (the hand stops a gumki still sounding) */
+        return;
+    }
     th.hz0 = 0.75f * sa_hz;                             /* the thoppi sits near mandra Pa */
     th.hz = th.hz0;
     th.bend = k == VX_MR_GUMKI ? 0.4f : k == VX_MR_THOM ? -0.03f : 0.0f;
@@ -1275,16 +1378,32 @@ static float jingles(void)
     return y;
 }
 
+/* Each stroke on its own spot, by the spread measured between the mridangam's equal strokes (no single strokes of these
+ * two were found to measure: docs/HAND.md) */
+static void upa_spot(up_voice_t *v, uint32_t *dice)
+{
+    int m;
+    v->e = 0.0f;
+    for (m = 0; m < UP_NM; m++) {
+        v->amp[m] *= mr_spot(dice, m < 2 ? 1.3f : 2.2f);
+        v->e += v->amp[m];
+    }
+    if (dice == &mr_dice[1])                            /* (the kanjira's click stays: its coins speak over it) */
+        v->click *= mr_spot(dice, 2.2f);
+}
+
 static void upa_stroke(int k, float vel)
 {
     const up_stroke_t *p = &UP[k - VX_MR_N];
     switch (k) {
     case VX_GH_NAM: case VX_GH_KI:
         up_strike(&gh[gh_next], p, GH_R, 2.0f * sa_hz, vel);
+        upa_spot(&gh[gh_next], &mr_dice[1]);
         gh_next ^= 1;
         break;
     case VX_GH_GUMKI:
         up_strike(&gm, p, GH_R, sa_hz, vel);
+        upa_spot(&gm, &mr_dice[1]);
         break;
     case VX_GH_DHOM:
         upa_stroke(VX_GH_GUMKI, vel);
@@ -1293,6 +1412,7 @@ static void upa_stroke(int k, float vel)
     default:                              /* the kanjira */
         if (morsing.enabled) { morsing_stroke(k,vel); break; }
         up_strike(&kj[kj_next], p, KJ_R, 1.5f * sa_hz, vel);
+        upa_spot(&kj[kj_next], &mr_dice[2]);
         kj_next ^= 1;
         jingle(JINGLE[k - VX_KJ_BASS] * vel);
         break;
@@ -1477,7 +1597,7 @@ static float ottu(void)
         ot.wob = fm_flush(ot.wob + 0.01f * (0.04f * frand() - ot.wob));
         ot.shim = fm_flush(ot.shim + 0.01f * (0.8f * frand() - ot.shim));
     }
-    return reed(&ot, 2.0f * sa_hz * (1.0f + ot.wob), ot_env) * 0.03f * (1.0f + ot.shim);
+    return reed(&ot, 2.0f * sa_hz * (1.0f + ot.wob), ot_env, 1.0f) * 0.03f * (1.0f + ot.shim);
 }
 
 static void temple_init(void)
@@ -1531,19 +1651,17 @@ static float mridangam(void)
     for (i = 0; i < MR_NV; i++) {
         mr_voice_t *v = &mr[i];
         for (m = 0; m < v->modes; m++) {
-            float re, im;
-            if (fm_fabsf(v->re[m]) + fm_fabsf(v->im[m]) < 1e-4f) {   /* (died away, -80 dB: nothing to turn) */
+            float re = v->re[m], im = v->im[m];
+            if (fm_fabsf(re) + fm_fabsf(im) < 1e-4f) {   /* (died away, -80 dB: nothing to turn) */
                 v->re[m] = v->im[m] = 0.0f;
                 if (m+1 == v->modes) v->modes--;
                 continue;
             }
-            re = v->re[m] * v->c[m] - v->im[m] * v->s[m];
-            im = v->re[m] * v->s[m] + v->im[m] * v->c[m];
-            v->re[m] = fm_flush(re * v->d[m]);
-            v->im[m] = fm_flush(im * v->d[m]);
+            v->re[m] = re * v->c[m] - im * v->s[m];     /* (over the threshold: never a denormal) */
+            v->im[m] = re * v->s[m] + im * v->c[m];
             y += v->re[m];
         }
-        v->clp += 0.35f * (frand() * v->click - v->clp);
+        v->clp += v->col * (frand() * v->click - v->clp);
         v->click = fm_flush(v->click * v->cd);
         y += v->clp;
     }
@@ -1631,6 +1749,7 @@ void vx_init(void)
     bq_bandpass(&ais.cone, 620, 1.4f);
     bq_bandpass(&ais.top, 1900, 1.6f);
     swara_init();
+    bowls_reset();
     for (int j=VX_KEYS;j<=VX_FUSION;j++) family_tone(j,0,neutral);
     vx_tone(VX_VIOLIN, 0, neutral);
     bq_bandpass(&vn_mid, 1350.0f, 2.35f);
@@ -1655,6 +1774,9 @@ void vx_init(void)
         mr[s] = quiet;
     }
     mr_next = 0;
+    mr_dice[0] = mr_dice[1] = mr_dice[2] = 0;
+    hand.rs = 338442u;                              /* (its first note is a plain one) */
+    hand.push = hand.spot = vn_light = 0.0f;
     upa_init();
     temple_init();
     temple = tp_rest = 0;
@@ -1668,7 +1790,10 @@ void vx_init(void)
     ac.on = 0, ac.env = ac.vel = 0.0f;
     bw_quiet(&lb), bw_quiet(&ab);
     lb.rs = 0x2545F491u, ab.rs = 0x9E3779B9u;
-    ld.fs = ld.frc = ld.frs = ld.fn1 = ld.fn2 = ld.fch = 0.0f;
+    ld.fs = ld.frc = ld.frs = ld.fn1 = ld.fn2 = ld.fn3 = ld.fch = fl_bloom = 0.0f;
+    fl_rest = 0;
+    for (i = 0; i < 8; i++)
+        ld.fq[i] = fl_step[i] = 0.0f;
     ld.fc = 1.0f;
     ld.fcnt = 0;
     ac.hz = ac.target = ac.prev = sa_hz;
@@ -1817,7 +1942,7 @@ void vx_render(float *l, float *r, int n)
                 n2.wob = fm_flush(n2.wob + 0.018f * (0.052f * frand() - n2.wob));
                 n2.shim = fm_flush(n2.shim + 0.018f * (1.09f * frand() - n2.shim));
             }
-            y = reed(&n2, (ahz0 + astep * (float)(i + 1)) * (1.0f + n2.wob), ac.env) * (0.035f + 0.025f * ac.vel) *
+            y = reed(&n2, (ahz0 + astep * (float)(i + 1)) * (1.0f + n2.wob), ac.env, 1.0f) * (0.035f + 0.025f * ac.vel) *
                 (1.0f + n2.shim) * lg * 0.63f;
             L += y * 0.35f;
             R += y * 0.65f;
@@ -1923,7 +2048,7 @@ int vx_ok(void)                            /* NaN and Inf spread through a sum: 
     for (i = 0; i < S2_N; i++)
         sum += s2.y[i][0] + s2.y[i][1] + s2.g[i];
     sum += s2.ph + s2.pitch + s2.jaw + s2.wave[0] + s2.wave[1] + s2.noise.z1;
-    sum += live.wob + live.shim + live.low + live.body[0].z1 + live.body[1].z1 + live.body[2].z1;
+    sum += live.wob + live.shim + live.tide + live.body[0].z1 + live.body[1].z1 + live.body[2].z1;
     sum += vn.lp + lb.lp + ld.env + ld.hz + lb.hill.z1 + lb.hill.z2;
     sum += ab.lp + ab.hill.z1 + ab.hill.z2 + ac.env + ac.hz + gs_h.lp + gs_v.lp + gt_dy;
     sum += lb.nz + lb.bo + lb.ce + lb.ch + ab.nz + ab.bo + ab.ce + ab.ch + ld.fc + ld.fs + ld.fch + ld.fn1 + ld.fn2;
@@ -1935,6 +2060,6 @@ int vx_ok(void)                            /* NaN and Inf spread through a sum: 
     for (i = 0; i < DL_LEN; i += 7)
         sum += ld_mem[0][i] + ld_mem[1][i] + ld_mem[2][i] + ld_mem[3][i] + vn_mem[i];
     for (i=0;i<7;i++) sum+=sympathetic_bank[i].z1+sympathetic_bank[i].z2;
-    sum+=family.p+family.body+family.decay+family.rim+family.ceramic+family.wind+morsing.env;
+    sum+=family.p+family.body+family.decay+family.rim+family.ceramic+family.wind+morsing.env+jt.b[0].re[0]+jt.lp;
     return finite(sum+solo.phase+solo.filter+solo.pick+solo.motion+solo.ring+fx.last+sax.ph+sax.wob+sax.shim+sax.drift+sax.lag+sax.vib+sax.n1+sax.n2+sax.last);
 }
