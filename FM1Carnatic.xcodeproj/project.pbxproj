@@ -4,6 +4,12 @@
 	classes = {};
 	objectVersion = 77;
 	objects = {
+		5BAF7B91471BF4A14FF6DD73 = {isa = PBXFileReference; lastKnownFileType = text; name = "NIAGARA-LICENSING.md"; path = "core/licenses/NIAGARA-LICENSING.md"; sourceTree = "<group>"; };
+		43A407127B55802138774C61 = {isa = PBXBuildFile; fileRef = 5BAF7B91471BF4A14FF6DD73; };
+		53B2996AA7921A80DBF7D7AF = {isa = PBXFileReference; lastKnownFileType = text; name = "LIRA-8-BSD.txt"; path = "core/licenses/LIRA-8-BSD.txt"; sourceTree = "<group>"; };
+		B7CFB98A325FF1B954F69D15 = {isa = PBXBuildFile; fileRef = 53B2996AA7921A80DBF7D7AF; };
+		C98D21033F3C7DCF7E0C275C = {isa = PBXFileReference; lastKnownFileType = text; name = "Barlow-OFL.txt"; path = "core/licenses/Barlow-OFL.txt"; sourceTree = "<group>"; };
+		E6C1637747341E780F27B26B = {isa = PBXBuildFile; fileRef = C98D21033F3C7DCF7E0C275C; };
 		ED193DB021E99BC3D6D385F4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = fm1_native.c; path = core/fm1_native.c; sourceTree = "<group>"; };
 		CA3B81774AA33BB0798FDB2F = {isa = PBXBuildFile; fileRef = ED193DB021E99BC3D6D385F4; };
 		92A491C24422335C39BC5A66 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = fm1_host.c; path = core/fm1_host.c; sourceTree = "<group>"; };
@@ -26,11 +32,11 @@
 		41BA5073A3EF2513C05D316C = {isa = PBXBuildFile; fileRef = 32A9AF8A2ECFFE2201460631; };
 		D2A57DC1D883FD21FB995169 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FM1Carnatic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		63AD9D34F3503826E5F649AE = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
-		A74AD8DFACD4F985EB397751 = {isa = PBXGroup; children = (ED193DB021E99BC3D6D385F4, 92A491C24422335C39BC5A66, 5B73DF998E0FCDC8CBB02A8C, 006CF3E2843AFEF2DB31561B, B95F0EF30C96B89490B6475C, 43CB94B3823B8ED4643AD365, 5AD0619508F016B794CE1EE3, FB06B6AF6B404120DF8D317D, 7B94CFD945031651E15253B6, 32A9AF8A2ECFFE2201460631,); name = Core; sourceTree = "<group>"; };
+		A74AD8DFACD4F985EB397751 = {isa = PBXGroup; children = (ED193DB021E99BC3D6D385F4, 92A491C24422335C39BC5A66, 5B73DF998E0FCDC8CBB02A8C, 006CF3E2843AFEF2DB31561B, B95F0EF30C96B89490B6475C, 43CB94B3823B8ED4643AD365, 5AD0619508F016B794CE1EE3, FB06B6AF6B404120DF8D317D, 7B94CFD945031651E15253B6, 32A9AF8A2ECFFE2201460631, C98D21033F3C7DCF7E0C275C, 53B2996AA7921A80DBF7D7AF, 5BAF7B91471BF4A14FF6DD73,); name = Core; sourceTree = "<group>"; };
 		D6E4A9B6646C62FC48BAA6DD = {isa = PBXGroup; children = (D2A57DC1D883FD21FB995169,); name = Products; sourceTree = "<group>"; };
 		FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (63AD9D34F3503826E5F649AE, A74AD8DFACD4F985EB397751, D6E4A9B6646C62FC48BAA6DD,); sourceTree = "<group>"; };
 		25D902C24283AB8CFBAC54DF = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CA3B81774AA33BB0798FDB2F, ECCAA8453E41D923FE6398A7, 2D19F727EF9B51896758631B, 49CEADF6D3C8CFDF85B04975, 43D2D7CB043CF0428F4D00DB, 6CD792F62EAE5C414B040217, D2CB386BA188B2EC6BC5AA38,); runOnlyForDeploymentPostprocessing = 0; };
-		9B207167E5381C47682C6B4F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B881FBDDEE880F1D71E1A4B3, 243E822DBC0D712883D0FF4E, 41BA5073A3EF2513C05D316C,); runOnlyForDeploymentPostprocessing = 0; };
+		9B207167E5381C47682C6B4F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B881FBDDEE880F1D71E1A4B3, 243E822DBC0D712883D0FF4E, 41BA5073A3EF2513C05D316C, E6C1637747341E780F27B26B, B7CFB98A325FF1B954F69D15, 43A407127B55802138774C61,); runOnlyForDeploymentPostprocessing = 0; };
 		8F51EF3B9040A527832BEBBA = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		42AEFBAE01D2DFD981F7DA7D = {isa = PBXNativeTarget; buildConfigurationList = 313A21D5BADC6F5632238EBF; buildPhases = (25D902C24283AB8CFBAC54DF, 8F51EF3B9040A527832BEBBA, 9B207167E5381C47682C6B4F,); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (63AD9D34F3503826E5F649AE,); name = FM1Carnatic; productName = FM1Carnatic; productReference = D2A57DC1D883FD21FB995169; productType = "com.apple.product-type.application"; };
 		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = 288404204E3D452229308317; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = FAD58DE7366495DB4650CFEF; preferredProjectObjectVersion = 77; productRefGroup = D6E4A9B6646C62FC48BAA6DD; projectDirPath = ""; projectRoot = ""; targets = (42AEFBAE01D2DFD981F7DA7D,); };

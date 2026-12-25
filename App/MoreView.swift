@@ -121,7 +121,8 @@ struct MoreView: View {
     Part(head: "Free software", text: "GPL-3.0-only, with no warranty. FM1 Carnatic is built on Felucca (Leo Kuroshita, Hügelton Instruments) and the works named below. FM-1 and M-VAVE are trademarks of their owners; this app is not affiliated with them."),
   ]
   static var licences: [Part] {
-    [("Built from", "SOURCE"), ("Licence notes", "LICENSING.md"), ("GPL-3.0", "LICENSE")].compactMap { head, name in
+    [("Built from", "SOURCE"), ("Licence notes", "LICENSING.md"), ("GPL-3.0", "LICENSE"),
+     ("The screen's font, Barlow", "Barlow-OFL.txt"), ("Drive effect, Niagara", "NIAGARA-LICENSING.md"), ("LIRA-8", "LIRA-8-BSD.txt")].compactMap { head, name in
       Bundle.main.url(forResource: name, withExtension: nil).flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { Part(head: head, text: $0) }
     }
   }

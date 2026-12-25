@@ -15,7 +15,7 @@ T="$(mktemp)"; trap 'rm -f "$T"' EXIT
 bad=0
 if git grep --cached -nIiF -f "$T" -- .; then echo "^ a private word or a path of this Mac" >&2; bad=1; fi
 if git grep --cached -nIE '/(Users|home)/[A-Za-z]|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20}|github_pat_|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20}|xox[abp]-|[Pp]assword *[=:] *["'"'"'][^"'"'"']+["'"'"']' -- . ':!tools/check-private.sh'; then echo "^ a path, a key or a password" >&2; bad=1; fi
-if git grep --cached -nIoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.(com|net|org|io|dev|me|in|edu)' -- . ':!core/licenses' ':!core/firmware' ':!core/LICENS*'; then echo "^ an e-mail address" >&2; bad=1; fi
+if git grep --cached -nIoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.(com|net|org|io|dev|me|in|edu)' -- . ':!core/licenses' ':!core/firmware' ':!core/LICENS*' ':!LICENSE-rust-libraries.txt'; then echo "^ an e-mail address" >&2; bad=1; fi
 if git ls-files | grep -E '\.(jks|keystore|p12|p8|pem|mobileprovision|cer|env|apk|ipa)$|(^|/)(local\.properties|\.env.*)$'; then echo "^ a file that never belongs in a repository" >&2; bad=1; fi
 for who in "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)"; do
     case "$who" in *@users.noreply.github.com*) ;; *) echo "the commit would carry a real e-mail address" >&2; bad=1 ;; esac
