@@ -35,7 +35,7 @@
 
 enum { CS_AUTO, CS_ALAPANA, CS_TANAM, CS_KRITI, CS_SWARAM, CS_PALLAVI, CS_N, CS_CONCERT = CS_N, CS_CONCERT_RTP };   /* the stage knob (cm.h ST_*,
     * same order); the first CS_N stay in one raga */
-enum { EV_NOTE, EV_STROKE, EV_END, EV_ITEM };   /* EV_ITEM: the concert's next item (its raga in vel, its tala in depth, its
+enum { EV_NOTE, EV_STROKE, EV_END, EV_ITEM, EV_TALA };   /* EV_ITEM: the concert's next item (its raga in vel, its tala in depth, its
     * kalam's percent of the knob's in stroke, its CF_* in part, its number in section; accent: the player's line in it) */
 /* The concert (CS_CONCERT; docs/CONCERT.md): a varnam as composed, a brisk kriti, a slower one after an alapana, the main
  * piece in the knobs' raga and tala (Auto's arc), two light ones, the mangalam. Each in its own raga and tala, unlike the
@@ -45,7 +45,13 @@ enum { EV_NOTE, EV_STROKE, EV_END, EV_ITEM };   /* EV_ITEM: the concert's next i
 enum { CF_NONE, CF_VARNAM, CF_BRISK, CF_SLOW, CF_MAIN, CF_LIGHT, CF_MANGALAM, CF_N };
 typedef struct { uint8_t raga, tala, form, pct; } comp_item_t;
 #define COMP_SET 8
+#define COMP_MG_KALAM 60                  /* the mangalam's: slow, the close [docs/V13_MANGALAM.md] */
 #define COMP_VN_KALAM 70                  /* the varnam's pace at most: its second speed is eight swaras a beat */
+static inline int comp_pace(int kalam, int form, int pct)   /* the knob's kalam as a concert's piece takes it */
+{
+    int v = kalam * pct / 100, top = form == CF_VARNAM ? COMP_VN_KALAM : form == CF_MANGALAM ? COMP_MG_KALAM : 120;
+    return v < 40 ? 40 : v > top ? top : v;
+}
    /* EV_END: the mangalam over, the concert ends (v13; after it, more of the same) */
 enum { PT_AKSHIPTIKA, PT_VARDHANI, PT_STHAYI, PT_MAKARINI, PT_TANAM, PT_THEME, PT_SANGATI, PT_SWARA, PT_THEKA,
        PT_KORVAI, PT_CLOSE, PT_ANSWER, PT_UNISON, PT_TANI, PT_MOHARA, PT_TISRA, PT_GHATAM, PT_KANJIRA, PT_KORAIPPU,

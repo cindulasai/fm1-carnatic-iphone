@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* RESET, in the REC list before ABOUT (studio.page 4). This raga: its anchor and the player's notes, its settings the
+/* RESET, in the SEQ list before ABOUT (studio.page 4). This raga: its anchor and the player's notes, its settings the
  * factory's. All ragas: every anchor and the usual settings; practice stays. Scores: the lessons' scores and flowers, to practise again. Factory: everything saved, as when new (the
  * panel's calibration belongs to the unit and stays). PLAY asks first, for the factory twice. */
 static void factory_practice(void)
@@ -7,6 +7,13 @@ static void factory_practice(void)
     const struct record blank = {.magic=0x31555453,.bpm=60,.course=255};
     for (int i=0;i<PR_COUNT;i++) pr_set(i,pr_default(i));
     record=blank;
+    memset(&places,0,sizeof places);
+    studio.page=0;                         /* (nothing of this visit is a place) */
+    studio.mode=LESSONS;
+    studio_return=study.active=singer_index=0;
+    study.mode=study.ex=study.line=study.speed=study.current=study.part=0;
+    study.flow=1;
+    study.bpm=60;
 }
 
 static int reset_do(int what)              /* 0: done */
@@ -20,7 +27,7 @@ static int reset_do(int what)              /* 0: done */
         ui.playing=ui.paused=0;
         id=first_raga();
         cm_set(CP_RAGA,id);
-        cm_set(CP_STAGE,cm_param(CP_STAGE)->def);
+        cm_set(CP_STAGE,play_stage=cm_param(CP_STAGE)->def);
         singer_use(2), singer_use(0);
         fx_part=PART_LEAD;
         factory_practice();
@@ -33,6 +40,10 @@ static int reset_do(int what)              /* 0: done */
         a_last.usual=f;
         a_own=0;
     } else {
+        if (!a_own) {                      /* (the other ragas keep the usual settings) */
+            anchor_take(&a_last.usual,-1);
+            cm_tone_save(&a_last.tones);
+        }
         memset(anchor(id),0,sizeof f);
         cm_fx_set(f.voice_tala&31,0);
         a_own=1;
@@ -99,6 +110,6 @@ static void reset_draw(void)
         guide_line(14,what[p][0],ivory);
         guide_line(34,what[p][1],ivory);
     }
-    ui_text(120,102,&FONT_XS,asked?"PLAY YES     SELECT NO":"SELECT CHOOSE    PLAY RESET    REC BACK",sandal,1);
+    ui_text(120,102,&FONT_XS,asked?"PLAY YES     SELECT NO":"SELECT CHOOSE    PLAY RESET    SEQ BACK",sandal,1);
     cv_blit(0,120);
 }

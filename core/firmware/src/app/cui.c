@@ -5,6 +5,7 @@
  *   SCL: scale and mix (knobs 1-4: tanpura, mridangam, lead, reverb) · HOME: a new piece · SAVE: keep the settings
  *   FX: the tone page (SELECT part, PRESETS type, ALGORITHM violin level, knobs 1-4 tone)
  *   PLAY: start / stop · OCT- / OCT+: the keys' octave · keys: swaras (snapped to the raga) */
+#include <stddef.h>
 #include "../dsp/composer.h"
 #include "../dsp/fastmath.h"
 #include "../dsp/raga.h"
@@ -147,6 +148,14 @@ static int settings_store(void)
 static int fx_part;                        /* the part FX was left at (PART_*); another instrument chosen: the lead */
 static int raga_kept=-1;                   /* the raga the next power-on starts in, and fx_part << 8 */
 static int raga_note_now(void) { return cm_get(CP_RAGA)|fx_part<<8; }
+static int16_t pr_kept[PR_COUNT];
+static int pr_at_note;                     /* a drone or talam setting changed: which (0x2000 + it), then its value (0x6000 + it) */
+static void practice_note(uint32_t v)
+{
+    if (v>=0x4000) { if (pr_at_note>=0 && pr_at_note<PR_COUNT) pr_set(pr_at_note,(int)v-0x6000); }
+    else if (v>=0x2000) pr_at_note=(int)(v&0x1FFF);
+    else raga_kept=(int)v;
+}
 static int practice_store(void)
 {
     practice_save_t pr={0};
@@ -154,6 +163,8 @@ static int practice_store(void)
     for (int i=0;i<PR_COUNT;i++) pr.data.v[i]=pr_get(i);
     pr.sum=practice_sum(&pr.data);
     if (plat_store_save(OBJ_SCENE2,&pr,sizeof pr)!=0) return -1;
+    for (int i=0;i<PR_COUNT;i++) pr_kept[i]=pr.data.v[i];
+    pr_at_note=-1;
     raga_kept=raga_note_now();
     return plat_store_note(OBJ_SCENE2,(uint32_t)raga_kept);
 }
@@ -166,9 +177,26 @@ static void raga_keep(uint32_t now)        /* the raga and FX part chosen, 2 s a
         seen=id;
         since=now;
     } else if (id!=raga_kept && now-since>=2000u) {
-        raga_kept=id;                      /* (no second try: a flash that fails would fail again) */
-        plat_store_note(OBJ_SCENE2,(uint32_t)id);
+        raga_kept=id;                      /* (no room left: written afresh, once) */
+        if (plat_store_note(OBJ_SCENE2,(uint32_t)id)) practice_store();
     }
+}
+static void practice_keep(uint32_t now)    /* 2 s after the last change, one a frame; no erase */
+{
+    static int16_t seen[PR_COUNT];
+    static uint32_t since;
+    int moved=0;
+    for (int i=0;i<PR_COUNT;i++) if (seen[i]!=pr_get(i)) { seen[i]=(int16_t)pr_get(i); moved=1; }
+    if (moved) since=now;
+    else if (now-since>=2000u)
+        for (int i=0;i<PR_COUNT;i++) {
+            if (seen[i]==pr_kept[i]) continue;
+            int bad=pr_at_note!=i && plat_store_note(OBJ_SCENE2,0x2000u+(uint32_t)i);
+            pr_at_note=i;
+            pr_kept[i]=seen[i];
+            if (bad || plat_store_note(OBJ_SCENE2,(uint32_t)(0x6000+seen[i]))) practice_store();
+            break;
+        }
 }
 int settings_save(void) { return anchor_save() != 0 || settings_store() != 0 || practice_store() != 0 ? -1 : 0; }
 
@@ -189,7 +217,9 @@ void settings_apply(void)
     if (ours)
         for (int i=0;i<PR_COUNT;i++) pr_set(i,pr.data.v[i]);
     uint32_t used=0;
-    raga_kept=ours?plat_store_noted(OBJ_SCENE2,&used,0):-1;
+    raga_kept=pr_at_note=-1;
+    if (ours) plat_store_noted(OBJ_SCENE2,&used,practice_note);
+    for (int i=0;i<PR_COUNT;i++) pr_kept[i]=(int16_t)pr_get(i);
     if (raga_kept>=0 && (raga_kept&255)<RAGA_N && raga_kept>>8<PART_COUNT) {
         fx_part=raga_kept>>8;
         raga_go(raga_kept&255);
@@ -200,7 +230,6 @@ void settings_apply(void)
 /* ------------------------------------------------------------------ controls --- */
 static const int8_t ENC_PARAM[NE] = {CP_STAGE, CP_TALA, CP_RAGA, CP_KALAM, CP_GAMAKA, CP_SRUTI, CP_VOICE};
 static const char *const MEM_NAME[MEM_N] = {"MEM OFF", "MEM 1 KRITI", "MEM 3 KRITIS", "MEM KEEP"};
-static const int8_t MIX_PARAM[4] = {CP_TANPURA, CP_MRIDANGAM, CP_LEAD, CP_REVERB};
 
 /* K4's place in the instrument list, before the name, so a favourite is easy to find again. */
 static void voice_label(char *out,int len,int shortname)
@@ -243,6 +272,17 @@ static const char *const singer_names[]={"MAN","BOY","WOMAN","GIRL"};
 static int singer_index;
 static uint8_t singer_child[2];                       /* of each pair, the one last chosen */
 static void singer_use(int i) { singer_index=i; singer_child[i/2]=(uint8_t)(i&1); }
+static int main_begun(const cm_status_t *st)     /* the concert's kriti or pallavi has begun: its tala and kind stay */
+{
+    return st->form>CF_MAIN || (st->form==CF_MAIN && st->stage!=ST_ALAPANA && st->stage!=ST_TANAM);
+}
+static int melodic_lesson(int p);
+static void lead_set(int v)
+{
+    int mix=cm_mix(), lesson=melodic_lesson(voice_page);
+    cm_set(CP_VOICE,v);
+    if (mix<8 && !lesson) cm_mix_set(mix);                     /* the players' preset, as planned for this lead */
+}
 static int singer_number(int v)
 {
     for (int i=0;i<4;i++) if (singers[i]==v) return i;
@@ -266,6 +306,7 @@ static int main_rtp(const cm_status_t *st)   /* the main piece is, or will be, a
                              cm_get(CP_STAGE) == ST_CONCERT_RTP && comp_rtp(st->raga)));
 }
 
+static int play_stage;                     /* what PLAY plays: AUTO, or the part SELECT chose */
 static void turn(int p, int32_t d, int tone)         /* (input() passes a real parameter and a nonzero turn) */
 {
     if (d > 1000)
@@ -279,6 +320,9 @@ static void turn(int p, int32_t d, int tone)         /* (input() passes a real p
     } else if (p==CP_RAGA) {
         raga_go(catalog[(catalog_pos(cm_get(p))+RAGA_N+d%RAGA_N)%RAGA_N]);
         if (a_own) ui_say("YOUR SETUP",raga_get(cm_get(p))->name);
+    } else if (p==CP_STAGE) {              /* AUTO and the single parts, PLAY's; the concerts are on GLO and EDIT */
+        play_stage=study_limit(play_stage+(int)d,ST_AUTO,ST_PALLAVI);
+        cm_set(p,play_stage);
     } else if (p==CP_VOICE) {
         int v=cm_get(p);
         if (vx_singer(v)) singer_use(singer_number(v));
@@ -289,7 +333,43 @@ static void turn(int p, int32_t d, int tone)         /* (input() passes a real p
             v=singers[singer_index];
         }
         if (v!=cm_get(p)) fx_part=PART_LEAD;
-        cm_set(p,v);
+        lead_set(v);
+    } else if (p==CP_TALA && cm_get(CP_STAGE)>=ST_CONCERT && (ui.playing || ui.paused)) {
+        cm_status_t st;
+        char v[24];
+        cm_status(&st);
+        cm_set(p, cm_get(p) + (int)d);
+        int coming = !main_begun(&st);
+        cm_param_text(p, cm_get(p), v, sizeof v);
+        ui_say(v, coming ? "FOR THE MAIN PIECE" : "FOR THE NEXT CONCERT");      /* (a concert keeps the talas of its pieces) */
+        ann_say(v, coming ? " FOR THE MAIN PIECE" : " FOR THE NEXT CONCERT", ANN_NOW);
+        return;
+    } else if (p==CP_KALAM) {
+        cm_status_t st;
+        int v=cm_get(p);
+        cm_status(&st);
+        if (st.item || st.closing==2) {    /* the knob stops where the piece's sound does, and turns back from there */
+            int form=st.closing==2 ? CF_MANGALAM : st.form, pct=st.closing==2 ? 100 : st.pct, lo=40, hi=120;
+            while (comp_pace(lo+1,form,pct)==comp_pace(40,form,pct)) ++lo;
+            while (comp_pace(hi-1,form,pct)==comp_pace(120,form,pct)) --hi;
+            if (d>0 ? v+d>hi : v+d<lo) {
+                char most[24];
+                int n=comp_pace(d>0 ? 120 : 40,form,pct), k=0;
+                const char *is=d>0 ? " IS ITS FASTEST" : " IS ITS SLOWEST";
+                if (n>99) most[k++]=(char)('0'+n/100);
+                most[k++]=(char)('0'+n/10%10);
+                most[k++]=(char)('0'+n%10);
+                while (*is) most[k++]=*is++;
+                most[k]=0;
+                if (d>0 ? v<hi : v>lo) cm_set(p,d>0 ? hi : lo);
+                ui_say(FORM[form],most);
+                ann_say("KALAM ",most,ANN_NOW);
+                return;
+            }
+            if (v>hi) v=hi;
+            if (v<lo) v=lo;
+        }
+        cm_set(p,v+(int)d);
     } else
         cm_set(p, cm_get(p) + (int)d);
     announce(p, tone);
@@ -297,6 +377,7 @@ static void turn(int p, int32_t d, int tone)         /* (input() passes a real p
 
 static void fx_open(void)                 /* there again; a part this lead has not: the lead's own */
 {
+    if (fx_part==PART_PLAYERS) fx_part=PART_GROUP;     /* (kept by an older version) */
     cm_tone_part(fx_part==PART_DRONE && cm_get(CP_VOICE)==VX_NADASWARAM ? PART_LEAD : fx_part);
     announce(TN_CHAR,1);
 }
@@ -311,18 +392,18 @@ static void tone_encoder(int r, int32_t d)
         announce(TN_CHAR, 1);
     } else if (r == EN_SELECT) {
         int part = cm_part(), step = d > 0 ? 1 : -1;
-        int count = PART_COUNT - !cm_has_violin() - (cm_get(CP_VOICE) == VX_NADASWARAM);
+        int count = PART_COUNT - 1 - !cm_has_violin() - (cm_get(CP_VOICE) == VX_NADASWARAM);
         for (int n = d % count; n; n -= step) {
             do {
                 part = (part + step + PART_COUNT) % PART_COUNT;
-            } while ((part == PART_VIOLIN && !cm_has_violin()) ||
+            } while (part == PART_PLAYERS || (part == PART_VIOLIN && !cm_has_violin()) ||
                      (part == PART_DRONE && cm_get(CP_VOICE) == VX_NADASWARAM));
         }
         cm_tone_part(fx_part = part);
         announce(TN_CHAR, 1);
     } else if (r==EN_ALGO && cm_part()==PART_LEAD && vx_singer(cm_get(CP_VOICE))) {
         singer_use(singer_number(cm_get(CP_VOICE))^(d&1));     /* man and boy, or woman and girl */
-        cm_set(CP_VOICE,singers[singer_index]);
+        lead_set(singers[singer_index]);
         ann_say("SINGER ",singer_names[singer_index],ANN_NOW);
     } else if (r == EN_ALGO && cm_has_violin() && cm_part() <= PART_VIOLIN) {
         char msg[24] = "VIOLIN LEVEL ";
@@ -337,6 +418,7 @@ static void tone_encoder(int r, int32_t d)
 #include "../dsp/studio.h"
 static uint8_t overrides[CM_REC+COURSE_COUNT]; /* zero follows the selected singer */
 
+static int lesson_voice(void) { int v=cm_get(CP_VOICE); return vx_singer(v)?0:v+1; }
 static int melodic_lesson(int p)
 {
     return p==CM_LFO ||
@@ -351,87 +433,122 @@ static int concert_lead(void)
 static void visit_page(int target)
 {
     int v=cm_get(CP_VOICE);
-    if (melodic_lesson(voice_page)) overrides[voice_page]=vx_singer(v)?0:v+1;
+    if (melodic_lesson(voice_page)) overrides[voice_page]=(uint8_t)lesson_voice();
     else concert_voice=v;
     voice_page=target;
     int lead=overrides[target]?overrides[target]-1:singers[singer_index];
     cm_visit_voice(target,melodic_lesson(target)?lead:concert_voice);
 }
 
-static int seq_course,seq_return,seq_layers;     /* (TALA MASTER goes back to where it was opened) */
-static int glo_course=-1,glo_return;             /* (and GLO's PHRASES; -1: they were opened from REC) */
-static int navigate(uint32_t down);
+static void school_open(void);
 static int view_raga(void);
 #include "studio_controls.h"
-static int guide_page, glo_id, school_seen, school_raga, school_from=-1;   /* (from: the concert's raga when last opened) */
+static int guide_page, school_seen, school_raga;
 
 static void forget_views(void)
 {
     voice_page=CM_CONCERT;
-    for (int i=0;i<CM_REC+COURSE_COUNT;i++) overrides[i]=0;
-    if (studio.mode==RHYTHM) studio.mode=seq_course;
-    if (glo_course>=0) studio.mode=glo_course;
-    glo_course=-1;
     studio.page=studio_return=0;
     for (int i=0;i<COURSE_COUNT;i++) courses_saved[i].page=0;
-    study.active=study.ex=study.line=school_seen=0;
-    guide_page=glo_id=0;
+    study.active=school_seen=0;
+    guide_page=0;
     ui.page=PAGE_MAIN;
     layers=0;
     cm_tone_part(PART_LEAD);
 }
 
+/* The lesson book (Sarali, Janta, Dhatu), from the SEQ list. */
+static void school_open(void)
+{
+    if (studio.page) studio_leave();
+    studio_return=1;
+    visit_page(CM_LFO);
+    study.active=1;
+    if (!school_seen || school_raga!=study_id()) study_start();
+    school_seen=1;
+    school_raga=study_id();
+}
+
+/* The transport. PLAY starts play_stage, pauses it and goes on; GLO and EDIT start their concerts. Every start is other
+ * music. A press of the lit concert's button, or PLAY held, ends it: the mangalam; another: silence. */
+static uint32_t play_held;                 /* when PLAY went down over music, 0: it did not */
+static void music_begin(int stage)
+{
+    cm_set(CP_STAGE,stage);
+    cm_seed(plat_ms());
+    cm_play(1);
+    ui.playing=1;
+    ui.paused=0;
+    ann_say(stage==ST_CONCERT?"CONCERT":stage==ST_CONCERT_RTP?"CONCERT RTP":"PLAYING",0,ANN_NOW);
+}
+static void music_off(void)                /* (stopped: the screen names what PLAY plays) */
+{
+    ui.playing=ui.paused=0;
+    cm_set(CP_STAGE,play_stage);
+    ann_say("STOPPED",0,ANN_NOW);
+}
+static void music_pause(int on)
+{
+    cm_pause(on);
+    ui.paused=(uint8_t)on;
+    ui.playing=(uint8_t)!on;
+}
+static void music_end(void)
+{
+    cm_status_t st;
+    int stage=cm_get(CP_STAGE);
+    cm_status(&st);
+    if (ui.paused) music_pause(0);
+    if (st.closing || (stage!=ST_AUTO && stage<ST_CONCERT)) { cm_play(0); music_off(); return; }
+    cm_close();
+    ann_say("MANGALAM",0,ANN_NOW);
+}
+static void concert_button(int stage)
+{
+    cm_status_t st;
+    int now=cm_get(CP_STAGE), on=ui.playing || ui.paused;
+    cm_status(&st);
+    if (on && now==stage) music_end();
+    else if (on && now>=ST_CONCERT && !st.closing) {      /* the other kind: the same concert goes on, its main piece changes */
+        if (ui.paused) music_pause(0);
+        cm_set(CP_STAGE,stage);
+        if (main_begun(&st)) ui_say(stage==ST_CONCERT?"CONCERT":"CONCERT RTP","FROM THE NEXT ONE");   /* (its main piece is chosen) */
+        ann_say(stage==ST_CONCERT?"CONCERT":"CONCERT RTP",0,ANN_NOW);
+    } else music_begin(stage);
+}
+
 /* Navigation never sends a fresh lesson command to a visited page.
- * EDIT and SCL sit over the current activity without stopping its clock. */
+ * SCL (the scale and the levels, then the raga's guide) sits over the current activity without stopping its clock. */
 static int navigate(uint32_t down)
 {
     if (down&(1u<<B_HOME)) {
         if (ui.paused) { ui.playing=1; ui.paused=0; }
-        if (melodic_lesson(voice_page)) cm_set(CP_VOICE,concert_voice);
+        if (melodic_lesson(voice_page)) {
+            overrides[voice_page]=(uint8_t)lesson_voice();
+            cm_set(CP_VOICE,concert_voice);
+        }
+        places_take();
+        if (studio.page==2 && studio.mode==RHYTHM) studio.bpm=lesson_bpm;
         forget_views();
         pr_switch(0);
         cm_home();
         cm_seed(plat_ms());
         return 1;
     }
-    int rec=!!(down&(1u<<B_REC)), glo=!!(down&(1u<<B_GLO)), lfo=!!(down&(1u<<B_LFO));
-    int layer=!!(down&((1u<<B_ARP)|(1u<<B_SEQ)));
-    int play=!!(down&(1u<<B_PLAY));
-    if (tala_focus && layers && (down&(1u<<B_ENV))) {
-        seq_course=studio.mode;
-        seq_return=studio_return;
-        seq_layers=layers;
-        layers=0;
-        pr_switch(0);
-        studio.mode=RHYTHM;
-        studio_enter();
-        cm_tone_part(PART_LEAD);
-        return 1;
-    }
-    if (studio.page==2 && studio.mode==RHYTHM && (layer || rec || glo || lfo)) {
-        studio_leave();
-        studio.mode=seq_course;
-        studio_return=seq_return;
-        ui.page=PAGE_MAIN;
-        if ((down&(1u<<B_SEQ)) && seq_layers) {
-            layers=seq_layers;
-            visit_page(CM_MENU);
-            pr_switch(layers);
-            return 1;
-        }
-    }
-    if (study.active && ui.page==PAGE_MAIN) down&=~(1u<<B_SEL);       /* SEL picks the practice part there */
-    if (!layers && (down&((1u<<B_EDIT)|(1u<<B_SEL)|(1u<<B_FX)))) {
-        int next=(down&(1u<<B_EDIT))?PAGE_NOTES:(down&(1u<<B_SEL))?PAGE_SCALE:PAGE_TONE;
-        ui.page=ui.page==next?PAGE_MAIN:next;
+    int rec=!!(down&(1u<<B_SEQ)), layer=!!(down&((1u<<B_ENV)|(1u<<B_LFO))), play=!!(down&(1u<<B_PLAY)),
+        concert=down&(1u<<B_GLO)?ST_CONCERT:down&(1u<<B_EDIT)?ST_CONCERT_RTP:0;
+    if (concert) down=0, rec=layer=play=0;
+    if (study.active && ui.page==PAGE_MAIN) down&=~(1u<<B_SEL);       /* SCL picks the practice part there */
+    if (!layers && (down&((1u<<B_SEL)|(1u<<B_FX)))) {
+        int scl=!!(down&(1u<<B_SEL));
+        ui.page=scl?(ui.page==PAGE_SCALE?PAGE_NOTES:ui.page==PAGE_NOTES?PAGE_MAIN:PAGE_SCALE):ui.page==PAGE_TONE?PAGE_MAIN:PAGE_TONE;
 
         cm_tone_part(PART_LEAD);
         if (ui.page==PAGE_TONE) fx_open();
         else ann_say(ui.page==PAGE_NOTES?"RAGA GUIDE":ui.page==PAGE_SCALE?"SCALE":"BACK",0,ANN_NOW);
         return 1;
     }
-    int phrases=studio.page==2 && studio.mode==ECHO;      /* GLO opens and leaves the PHRASES of REC */
-    if (ui.page!=PAGE_MAIN && ((rec && studio.page) || (lfo && study.active) || (glo && phrases && ui.page!=PAGE_NOTES))) {
+    if (ui.page!=PAGE_MAIN && rec && (studio.page || study.active)) {
         ui.page=PAGE_MAIN;
         cm_hold(0);
         cm_tone_part(PART_LEAD);
@@ -444,19 +561,12 @@ static int navigate(uint32_t down)
         cm_tone_part(PART_LEAD);
         return 1;
     }
-    if (!(rec || glo || lfo || layer || (play && ((study.active && !cm_book_done()) || (studio.page==2 && studio.mode<PROGRESS && !quiz(studio.mode)))))) return 0;
-    int phrase=glo && ui.page==PAGE_NOTES && guide_page && guide_page<=RAGA_NPRAY?guide_page:0;
-    int chosen=phrase?view_raga():cm_get(CP_RAGA);
+    if (!(concert || rec || layer || (play && ((study.active && !cm_book_done()) || (studio.page==2 && studio.mode<PROGRESS && !quiz(studio.mode)))))) return 0;
     ui.page=PAGE_MAIN;
     cm_hold(0);
-    if (rec && studio.page) { glo_course=-1; return studio_input(down,0); }
+    if (rec && studio.page) return studio_input(down,0);
     if (studio.page) studio_leave();
-    int back=(lfo && study.active) || (glo && phrases && !phrase);
-    if (phrases && !phrase && glo_course>=0) {
-        studio.mode=glo_course;
-        studio_return=glo_return;
-        glo_course=-1;
-    } else if (glo && back) studio_return=1;
+    if (study.active && !rec) studio_return=IN_SCHOOL;
     study.active=0;
     if (layer) {
         visit_page(CM_MENU);
@@ -466,43 +576,33 @@ static int navigate(uint32_t down)
     }
     if (layers) { layers=0; pr_switch(0); }
     cm_tone_part(PART_LEAD);
-    if (back || play) {
+    if (concert) {
         visit_page(CM_CONCERT);
-        if (play && !ui.playing) {
-            if (ui.paused) cm_pause(0);
-            else cm_play(1);
-            ui.playing=1;
-            ui.paused=0;
-        }
-    } else if (rec) {
+        concert_button(concert);
+    } else if (play) {
+        visit_page(CM_CONCERT);
+        if (ui.paused) music_pause(0);
+        else if (!ui.playing) music_begin(play_stage);
+    } else if (studio_return==IN_SCHOOL) school_open();
+    else {
         if (studio_return==2) studio_enter();
         else { studio.page=1; visit_page(CM_MENU); }
         ann_say(courses[studio.mode],0,ANN_NOW);
-    } else if (lfo) {
-        visit_page(CM_LFO);
-        study.active=1;
-        if (school_from!=cm_get(CP_RAGA)) {
-            school_from=cm_get(CP_RAGA);
-            study.current=study.ex=study.line=0;
-        }
-        if (!school_seen || school_raga!=study_id()) study_input(1u<<B_LFO);
-        school_seen=1;
-        school_raga=study_id();
-    } else {
-        if (phrase || glo_id!=chosen+1) courses_saved[ECHO].page=0;   /* another raga, or a phrase of the guide: afresh */
-        glo_id=chosen+1;
-        if (!phrases) { glo_course=studio.mode; glo_return=studio_return; }
-        studio.mode=ECHO;
-        studio_enter();
-        if (phrase) {
-            studio.id=chosen;
-            studio.set=2+phrase;
-            coach_restart();
-        }
-        ann_say(courses[ECHO],0,ANN_NOW);
     }
     return 1;
 }
+
+/* To the ragas of another letter, on or back. */
+static void letter_go(int d)
+{
+    int n=(int)(sizeof families/sizeof *families), j=n-1;
+    while (families[j].first>catalog_pos(cm_get(CP_RAGA))) --j;
+    j=(j+n+d%n)%n;
+    raga_go(catalog[families[j].first]);
+    ui_say(families[j].name,raga_get(catalog[families[j].first])->name);
+    announce(CP_RAGA,0);
+}
+
 static void input(void)
 {
     uint32_t b = plat_buttons(), down = b & ~ui.btn_prev, k = plat_keys(), kdn = k & ~ui.keys_prev,
@@ -510,6 +610,11 @@ static void input(void)
     int r;
     ui.btn_prev = b;
     ui.keys_prev = k;
+    for (i = 0; i < NKEYS; i++)           /* a key let go always counts, whatever button goes down with it */
+        if (kup & (1u << i)) {
+            if (ui.semi[i] > -100) cm_swara(ui.semi[i], 0);
+            ui.semi[i] = -100;
+        }
     static unsigned previous;
     unsigned event=cm_advance();
     if (previous!=event) {
@@ -523,14 +628,25 @@ static void input(void)
             if (studio.mode==ECHO) studio.guess=studio.result=0;
         }
     }
+    if (play_held && (down || !(b & (1u << B_PLAY)))) {     /* let go: pause, or go on */
+        play_held = 0;
+        if (ui.playing || ui.paused) {
+            music_pause(!ui.paused);
+            ann_say(ui.paused ? "PAUSED" : "PLAYING", 0, ANN_NOW);
+        }
+    } else if (play_held && (int32_t)(plat_ms() - play_held) >= 700)   /* (signed: | 1u may be a ms ahead) */
+       {
+        play_held = 0;
+        if (ui.playing || ui.paused) music_end();
+    }
     if (navigate(down)) return;
     if (ui.page==PAGE_MAIN && studio_input(down,kdn)) return;
     if (down & (1u << B_SAVE)) {
         char v[24];
         cm_param_text(CP_RAGA, cm_get(CP_RAGA), v, sizeof v);
         if (settings_save() == 0) {
-            ui_say("SAVED", layers?"PRACTICE":v);
-            ann_say("SAVED ", layers?"PRACTICE":v, ANN_NOW);
+            ui_say(layers ? "PRACTICE SAVED" : "SAVED", v);   /* (and the raga's setup: the drone's sound is in it) */
+            ann_say(layers ? "PRACTICE SAVED " : "SAVED ", v, ANN_NOW);
         } else {
             ui_say("NOT SAVED", "FLASH ERROR");
             ann_say("NOT SAVED FLASH ERROR", 0, ANN_NOW);
@@ -542,91 +658,74 @@ static void input(void)
         school_raga=study_id();
         return;
     }
-    if (ui.page==PAGE_MAIN && (down&(1u<<B_ENV))) {
-        int pos=catalog_pos(cm_get(CP_RAGA));
-        unsigned j=0;
-        while (j<sizeof families/sizeof *families && families[j].first<=pos) ++j;
-        if (j==sizeof families/sizeof *families) j=0;
-        int id=catalog[families[j].first];
-        raga_go(id);
-        ui_say(families[j].name,raga_get(id)->name);
-        announce(CP_RAGA,0);
-        return;
-    }
     {
         cm_status_t st;
         cm_status(&st);
         if (st.ends != ui.ends) {         /* v13: the mangalam sung, the concert stopped by itself */
             ui.ends = st.ends;
-            if (ui.playing) {
-                ui.playing = 0;
-                ann_say("STOPPED", 0, ANN_NOW);
-            }
+            if (ui.playing) music_off();
         }
         if (down & (1u << B_PLAY)) {
-            if (ui.playing && (cm_get(CP_STAGE) == ST_AUTO || cm_get(CP_STAGE) >= ST_CONCERT) && !st.closing) {
-                cm_close();               /* Auto: the concert closes with the mangalam; PLAY again stops at once */
-                ann_say("MANGALAM", 0, ANN_NOW);
-            } else if (ui.paused || (ui.playing && !st.closing)) {
-                ui.paused=!ui.paused;
-                ui.playing=!ui.paused;
-                cm_pause(ui.paused);
-                ann_say(ui.paused?"PAUSED":"PLAYING",0,ANN_NOW);
-            } else {
-                ui.playing = (uint8_t)!ui.playing;
-                if (ui.playing && cm_get(CP_STAGE) >= ST_CONCERT) cm_seed(plat_ms());   /* (another concert each time) */
-                cm_play(ui.playing);
-                ann_say(ui.playing ? "PLAYING" : "STOPPED", 0, ANN_NOW);
-            }
+            if (!ui.playing && !ui.paused) music_begin(play_stage);
+            else if (st.closing) music_end();
+            else play_held = plat_ms() | 1u;
         }
     }
-    if (ui.page==PAGE_TONE && (down&(1u<<B_ENV))) tone_encoder(EN_PRESET,1);
     if (down & (1u << B_OCTDN) && ui.octave > -1)
         ui.octave--;
     if (down & (1u << B_OCTUP) && ui.octave < 1)
         ui.octave++;
+    if (ui.page == PAGE_MAIN && down & (1u << B_OCTDN | 1u << B_OCTUP)) {
+        const char *at = ui.octave < 0 ? "LOW" : ui.octave ? "HIGH" : "MIDDLE";
+        ui_say("KEYS OCTAVE", at);
+        ann_say("KEYS OCTAVE ", at, ANN_NOW);
+    }
     for (r = 0; r < NE; r++) {
         int32_t d = plat_enc(r);
         if (!d)
             continue;
         if (ui.page == PAGE_TONE)
             tone_encoder(r, d);
-        else if (ui.page == PAGE_NOTES && r==EN_SELECT)
-            guide_page=study_limit(guide_page+study_limit(d,-7,7),0,RAGA_NPRAY+1);
-        else if (r==EN_PRESET && (studio.page || study.active)) {
-            if (study.active) {
-                study.current=1+catalog[(catalog_pos(study_id())+RAGA_N+d%RAGA_N)%RAGA_N];
-                study.ex=study.line=0;
-                study_input(1u<<B_LFO);
-                school_raga=study_id();
-            } else if (studio.page==2 && studio.mode>=ECHO) {
-                coach_input(0,0,0,study_limit(d,-100,100),0,0,0);
-            } else if (studio.page==2 && studio.mode!=MATCH && studio.mode!=IDENTIFY && studio.mode<PROGRESS) {
-                studio.id=studio_raga(studio.mode,studio.id,study_limit(d,-100,100));
-                if (studio.mode==GEETHAM) studio.row=0;
-                if (studio.mode==EAR) studio.choices[0]=studio.id;
-                studio_play();
-            }
-        } else if (ui.page == PAGE_SCALE && r >= EN_K1)
-            turn(MIX_PARAM[r - EN_K1], d, 0);
         else if (r == EN_SELECT && ui.btn_prev & (1u << B_SEL)) {   /* SCL held: how long the player's line is kept */
             cm_memory(study_limit(cm_memory_get()+study_limit(d,-MEM_N,MEM_N),0,MEM_N-1));
             ui_say("YOUR LINE",MEM_NAME[cm_memory_get()]+4);
             ann_say("MEMORY ",MEM_NAME[cm_memory_get()]+4,ANN_NOW);
-        }
+        } else if (r == EN_PRESET && ui.btn_prev & (1u << B_SEL) && !studio.page && !study.active)
+            letter_go(study_limit(d,-100,100));                     /* (and PRESETS: by letter) */
+        else if (ui.page == PAGE_NOTES && r==EN_SELECT)
+            guide_page=study_limit(guide_page+study_limit(d,-7,7),0,RAGA_NPRAY+1);
+        else if (r==EN_PRESET && (study.active || lesson_raga())) {
+            if (study.active) {
+                study_raga(d);
+                study_start();
+                school_raga=study_id();
+            } else if (studio.mode>=ECHO) {
+                coach_input(0,0,0,study_limit(d,-100,100),0,0,0,0);
+            } else {
+                studio.id=studio_raga(studio.mode,studio.id,study_limit(d,-100,100));
+                raga_own();
+                if (studio.mode==GEETHAM) studio.row=0;
+                if (studio.mode==EAR) studio.choices[0]=studio.id;
+                studio_play();
+            }
+        } else if (ui.page != PAGE_MAIN && r != EN_PRESET)
+            continue;                      /* SCL's pages are for reading: only the raga turns */
         else
             turn(ENC_PARAM[r], d, 0);
     }
     for (i = 0; i < NKEYS; i++) {        /* keymap.h: white keys the raga's swaras, black keys its phrases */
-        if (kup & (1u << i) && ui.semi[i] > -100)
-            cm_swara(ui.semi[i], 0);
         if (kdn & (1u << i)) {
-            int L = key_swara((int)i, ui.octave, raga_get(cm_now(CP_RAGA)));
+            if (ui.paused && !study.active) {   /* (the sound stands still: nothing would be heard) */
+                ui_say("PAUSED", "PLAY GOES ON");
+                ann_say("PAUSED", 0, ANN_NOW);
+                continue;
+            }
+            const raga_t *g = raga_get(study.active ? study_id() : cm_now(CP_RAGA));
+            int L = key_swara((int)i, ui.octave, g);
             ui.semi[i] = (int8_t)(L < -100 ? -100 : L);
             if (L > -100)
                 cm_swara(L, 1);
             else if (-100 - L <= RAGA_NPRAY + 1) {
-                const raga_t *g = raga_get(cm_now(CP_RAGA));
                 char a[] = "PHRASE 1";
                 int j = -100 - L;
                 a[7] = (char)('1' + j);
@@ -741,9 +840,21 @@ static void tone_screen(void)
     int pair = cm_has_violin() && cm_part() <= PART_VIOLIN;
     uint16_t panel = RGB(107, 17, 60), label = RGB(255, 230, 135);
     cv_begin(240, 120, bg_col);
-    ui_text(10, 3, &FONT_B, "TONE", acc_col, 0);
-    ui_text(100, 3, &FONT_XS, cm_part()==PART_LEAD ? "LEAD" : cm_part()==PART_VIOLIN ? "BACKING" : "ENSEMBLE", label, 1);
-    ui_text(193, 3, &FONT_XS, "FX  BACK", label, 1);
+    {                                      /* the stage's four knobs, to read: they are turned on the stage */
+        static const char *const before[] = {"KAL ", "  GAM ", "  ", "  "};
+        char now[64];
+        int n = 0;
+        for (int i = 0; i < 4; i++) {
+            int p = ENC_PARAM[EN_K1 + i];
+            for (const char *c = before[i]; *c; c++) now[n++] = *c;
+            cm_param_text(p, cm_now(p), v, sizeof v);
+            for (int j = 0; v[j] && n < 63; j++) now[n++] = v[j];
+        }
+        now[n] = 0;
+        while (text_w(&FONT_XS, now) > 180 && n > 24) now[--n] = 0;       /* (a long instrument name: its start) */
+        ui_text(5, 3, &FONT_XS, now, fg_col, 0);
+        ui_text(230 - text_w(&FONT_XS, "FX BACK") / 2 + 4, 3, &FONT_XS, "FX BACK", label, 1);
+    }
     if (pair) {
         ui_text(10, 30, &FONT_B, "SELECT", label, 0);
         voice_label(v, sizeof v, 0);
@@ -781,7 +892,7 @@ static void tone_screen(void)
         ui_text(208, 94, &FONT_B, cm_violin_level() ? v : "MUTE", acc_col, 1);
     } else
         ui_text(120, 94, &FONT_XS, cm_part() == PART_FX && !cm_tone_get(TN_CHAR) ? "BYPASS   /   TURN PRESETS" :
-            cm_part() == PART_PLAYERS ? "50 = PRESET LEVEL" :
+            cm_part() == PART_GROUP ? cm_who() :
             cm_part() == PART_DRONE ? "CHANGES ON NEXT PLUCK" : "SELECT PART  /  PRESETS SOUND", label, 1);
     cv_blit(0, 0);
     cv_begin(240, 120, bg_col);
@@ -791,7 +902,8 @@ static void tone_screen(void)
         number[0] += i;
         cv_rect(9, y + 4, 20, 21, panel);
         ui_text(19, y + 6, &FONT_B, number, acc_col, 1);
-        ui_text(36, y + 6, &FONT_B, cm_tone_name(TN_K1 + i), fg_col, 0);
+        const char *name = cm_tone_name(TN_K1 + i);
+        ui_text(36, y + 6, text_w(&FONT_B, name) <= 62 ? &FONT_B : &FONT_XS, name, fg_col, 0);
         cv_rect(101, y + 12, 92, 5, panel);
         if (value)
             cv_rect(101, y + 12, (value * 92 + 99) / 100, 5, acc_col);
@@ -840,7 +952,7 @@ static void battery(void)
 static void message_box(int y0)
 {
     if (ui.say_t) {                       /* the message box, 1.5 s */
-        if (plat_ms() - ui.say_t < 1500u) {
+        if ((int32_t)(plat_ms() - ui.say_t) < 1500) {
             cv_rect(20, y0, 200, 52, RGB(40, 30, 24));
             ui_text(120, y0+6, &FONT_S, ui.say_a, fg_col, 1);
             ui_text(120, y0+26, text_w(&FONT_S, ui.say_b) > 196 ? &FONT_XS : &FONT_S, ui.say_b, acc_col, 1);
@@ -876,8 +988,8 @@ static void guide_notes(const raga_t *g,int resting,int y)
 static int view_raga(void)
 {
     if (study.active) return study_id();
-    if (studio.page==2 && studio.mode!=IDENTIFY && studio.mode!=PROGRESS) return studio.id;
-    return cm_now(CP_RAGA);
+    if (lesson_raga()) return studio.mode==COMPARE && studio.tune && !studio.result?cm_get(CP_RAGA):studio.id;   /* (its quiz: no telling) */
+    return studio.page?cm_get(CP_RAGA):cm_now(CP_RAGA);
 }
 static void guide_draw(const raga_t *g)
 {
@@ -899,14 +1011,16 @@ static void guide_draw(const raga_t *g)
         ui_text(120,60,&FONT_XS,"REST ON",mint,1);
         guide_notes(g,1,73);
     } else if (guide_page) {
-        char label[]="PHRASE 1   GLO TO HEAR";
+        char label[]="PHRASE 1   BLACK KEY 1 PLAYS IT";       /* (the keys play the concert's raga) */
         label[7]+=guide_page-1;
+        label[21]=label[7];
+        if (studio.page) label[8]=0;
         ui_text(120,29,&FONT_XS,label,mint,1);
         int id=view_raga();
         const char *fact=id==0?"CREDITED TO RAMASWAMI DIKSHITAR":
             id==12?"BEGINNER SCALE OF PURANDARADASA":
             id==8 || id==39 || id==51 || id==96?"TYAGARAJA PANCHARATNA RAGA":
-            id==70?"TRY REC FOR FOUR GEETHAMS":
+            id==70?"TRY SEQ FOR FOUR GEETHAMS":
             id==14?"OFTEN CLOSES A CONCERT":0;
         if (fact) ui_text(120,84,&FONT_XS,fact,sandal,1);
         cv_rect(0,48,240,34,ivory);
@@ -917,7 +1031,8 @@ static void guide_draw(const raga_t *g)
         ui_text(120,60,&FONT_XS,*n->film?"FILM CUE":"PHRASE",mint,1);
         guide_line(73,*n->film?n->film:g->prayoga[0],ivory);
     }
-    ui_text(120,105,&FONT_XS,"PRESETS RAGA   SELECT MORE   EDIT EXIT",gold,1);
+    ui_text(120,105,&FONT_XS,"PRESETS RAGA   SELECT MORE   SCL EXIT",gold,1);
+    message_box(30);
     cv_blit(0,120);
 }
 
@@ -963,7 +1078,7 @@ static void draw(void)
         cv_begin(240, 120, bg_col);
         cv_rect(0,0,240,17,plum);
         raga_number(view_raga(),21,2,mint);
-        ui_text(120, 2, &FONT_XS, "FM1 CARNATIC", acc_col, 1);
+        ui_text(120, 2, &FONT_XS, "SCL RAGA GUIDE", acc_col, 1);
         ui_text(200, 2, &FONT_XS, MEM_NAME[cm_memory_get()], silk, 1);   /* (SCL held, SELECT turned) */
         cm_param_text(CP_RAGA, view_raga(), v, sizeof v);
         ui_text(120, 20, fit(v, 232), v, fg_col, 1);
@@ -985,16 +1100,6 @@ static void draw(void)
             int l=st.octave*g->n+st.swara;
             ui_text(214,0,&FONT_XS,st.anya?raga_anya_name(g,l):raga_swara_name(g,l),mint,1);
         }
-        for (int i = 0; i < 4; i++) {
-            char u[16];
-            const char *label = cm_param(MIX_PARAM[i])->name;
-            cm_param_text(MIX_PARAM[i], cm_get(MIX_PARAM[i]), u, sizeof u);
-            k = 30 + i * 60;
-            char knob[]={'K',(char)('1'+i),0};
-            ui_text(k,62,&FONT_XS,knob,gold,1);
-            ui_text(k, 80, &FONT_XS, label, silk, 1);
-            ui_text(k, 95, &FONT_S, u, fg_col, 1);
-        }
     }
     {
         int i, j;
@@ -1012,7 +1117,8 @@ static void draw(void)
             }
             t[k] = 0;
         }
-        const char *section = "";
+        const char *section = "", *mode = cm_get(CP_STAGE) == ST_CONCERT_RTP ? "RTP " : "CONCERT ";
+        int named = 0;                            /* t: the concert's kind, its piece, the raga sounding */
         if (ui.playing) {
             static const char *const NOW[ST_NSTAGES] = {"", "ALAPANA", "TANAM", "KRITI", "SWARAM", "PALLAVI", "", ""};
             static const char *const SOLO[12] = {"", "TANI", "MOHARA", "KORVAI", "GHATAM", "KANJIRA", "KORAIPPU", "TISRA",
@@ -1026,12 +1132,13 @@ static void draw(void)
             int close = st.closing == 2 && cm_get(CP_STAGE) >= ST_CONCERT;   /* (stopped: the mangalam) */
             if (close || (st.item && (st.form == 1 || st.form == 6))) section = "";
             if (concert && (st.item || close)) {             /* the concert's piece and the raga sounding (the title: the raga chosen) */
-                const char *w[] = {"NOW ", close ? FORM[6] : main_rtp(&st) ? "RTP" : FORM[st.form], " / ", raga_get(cm_now(CP_RAGA))->name};
+                static const char *const KIND[] = {"", "VARNAM", "BRISK", "SLOW", "MAIN", "LIGHT", "MANGALAM"};
+                const char *w[] = {mode, KIND[close ? 6 : st.form], " / ", raga_get(cm_now(CP_RAGA))->name};
                 for (i = k = 0; i < 4; i++)
                     for (j = 0; w[i][j] && k < 60; j++)
                         t[k++] = w[i][j];
                 t[k] = 0;
-                if (text_w(&FONT_XS, t) + 10 + text_w(&FONT_XS, section) > 236) section = "";
+                named = 1;
             }
         }
         if (concert) {                            /* what is playing: the stage or the piece, the part, the tala */
@@ -1040,39 +1147,40 @@ static void draw(void)
             cm_param_text(CP_TALA, cm_now(CP_TALA), tala, sizeof tala);
             cm_param_text(CP_STAGE, cm_get(CP_STAGE), stage, sizeof stage);
             int room = 236 - text_w(&FONT_XS, tala) - 10;
-            if (t[0] != 'N' || t[1] != 'O' || t[2] != 'W') left = stage;
-            else if (text_w(&FONT_XS, t) > room) {          /* (too long for the tala: the piece's kind goes, the raga stays) */
+            if (!named) left = stage;
+            else if (text_w(&FONT_XS, t) + (*section ? 10 + text_w(&FONT_XS, section) : 0) > room) {   /* (too long: the piece's kind goes, the raga stays) */
                 const char *raga = raga_get(cm_now(CP_RAGA))->name;
-                for (i = 4; raga[i - 4] && i < 60; i++) t[i] = raga[i - 4];
+                for (i = 0; mode[i]; i++) ;
+                for (j = 0; raga[j] && i < 60; j++) t[i++] = raga[j];
                 t[i] = 0;
             }
             if (*section && text_w(&FONT_XS, left) + 10 + text_w(&FONT_XS, section) > room) section = "";
             int extra = *section ? 10 + text_w(&FONT_XS, section) : 0;
             int x = (240 - text_w(&FONT_XS, left) - extra - 10 - text_w(&FONT_XS, tala)) / 2;
-            ui_text(x, 0, &FONT_XS, left, RGB(244,226,196), 0);
+            int which = cm_get(CP_STAGE);             /* the mode in its stage's colour, then what it is playing */
+            uint16_t tint = which == ST_CONCERT ? RGB(74,232,140) : which == ST_CONCERT_RTP ? RGB(206,150,255) : gold;
+            if (named) {
+                ui_text(x, 0, &FONT_XS, mode, tint, 0);
+                for (i = 0; mode[i]; i++) ;
+                ui_text(x + text_w(&FONT_XS, mode), 0, &FONT_XS, left + i, RGB(244,226,196), 0);
+            } else
+                ui_text(x, 0, &FONT_XS, left, tint, 0);
             x += text_w(&FONT_XS, left) + 10;
             if (extra) {
                 ui_text(x, 0, &FONT_XS, section, RGB(232,150,60), 0);
                 x += extra;
             }
             ui_text(x, 0, &FONT_XS, tala, gold, 0);
-        } else
-            ui_text(120, 32, &FONT_XS, t, fg_col, 1);
-        k = 0;
-        {
-            const char *a = "KALAM ";
-            for (j = 0; a[j]; j++)
-                t[k++] = a[j];
+        } else {
+            ui_text(120, 82, &FONT_XS, t, fg_col, 1);
             cm_param_text(CP_KALAM, cm_now(CP_KALAM), v, sizeof v);
-            for (j = 0; v[j]; j++)
-                t[k++] = v[j];
-            a = "  GAMAKA ";
-            for (j = 0; a[j]; j++)
-                t[k++] = a[j];
+            for (k = 0; k < 6; k++) t[k] = "KALAM "[k];
+            for (j = 0; v[j]; j++) t[k++] = v[j];
+            for (j = 0; j < 9; j++) t[k++] = "  GAMAKA "[j];
             cm_param_text(CP_GAMAKA, cm_get(CP_GAMAKA), v, sizeof v);
-            for (j = 0; v[j]; j++)
-                t[k++] = v[j];
+            for (j = 0; v[j]; j++) t[k++] = v[j];
             t[k] = 0;
+            ui_text(120, 100, &FONT_XS, t, fg_col, 1);
         }
         if (concert) {                            /* the four knobs, 1 to 4, as they sit on the panel */
             char knob[4][32] = {"^KAL^ ", "^GAM^ ", "", ""};
@@ -1084,8 +1192,7 @@ static void draw(void)
             for (i = 0; i < 4; i++) wide += text_w(&FONT_XS, knob[i]) - (i < 2 ? 2 * text_w(&FONT_XS, "^") : 0);
             int gap = (236 - wide) / 3 < 14 ? (236 - wide) / 3 : 14, x = (240 - wide - 3 * gap) / 2;
             for (i = 0; i < 4; i++) x += ui_control(x, 13, knob[i], 0) + gap;
-        } else
-            ui_text(120, 47, &FONT_XS, t, fg_col, 1);
+        }
     }
 message:
     if (!concert)
@@ -1125,13 +1232,17 @@ void ui_splash(int f)
 void ui_init(void)
 {
     show.live=ui.paused=ui.playing=0;
+    play_held=0;
+    play_stage=cm_get(CP_STAGE)<ST_CONCERT?cm_get(CP_STAGE):ST_AUTO;       /* (an older save may hold a concert) */
+    cm_set(CP_STAGE,play_stage);
     uint32_t i;
     forget_views();
     singer_use(2), singer_use(0), singer_use(singer_number(cm_get(CP_VOICE)));
-    studio_init();
+    memset(overrides,0,sizeof overrides);
     study.flow=1;
-    study.active=study.ex=study.mode=study.line=study.speed=study.current=0;
+    study.active=study.ex=study.mode=study.line=study.speed=study.current=study.part=0;
     study.bpm=60;
+    studio_init();
     layers=tala_focus=0;
     memset(pr_at,0,sizeof pr_at);
     ui.btn_prev = plat_buttons();
@@ -1148,6 +1259,8 @@ void ui_frame(void)
     uint32_t now = plat_ms();
     input();
     raga_keep(now);
+    practice_keep(now);
+    places_keep(now);
     ann_tick(now);
     if (ann_where())
         announce(CP_RAGA, 0);
@@ -1155,6 +1268,8 @@ void ui_frame(void)
         ui.last_draw = now;
         draw();
     }
-    plat_leds((studio.page?1u<<(studio.page==2 && studio.mode==ECHO?B_GLO:studio.mode==RHYTHM?B_SEQ:B_REC):0u) | (study.active?1u<<B_LFO:0u) | ((ui.playing || (layers && !(layers&PR_PAUSE))) ? 1u<<B_PLAY:0u) |
-              (layers&1?1u<<B_ARP:0u) | (layers&2?1u<<B_SEQ:0u),plat_keys());
+    int stage=cm_get(CP_STAGE), lit=ui.playing || (ui.paused && now/400u%2u);        /* paused: it blinks */
+    uint32_t music=1u<<(stage==ST_CONCERT?B_GLO:stage==ST_CONCERT_RTP?B_EDIT:B_PLAY);
+    plat_leds((studio.page || study.active?1u<<B_SEQ:0u) | (lit?music:0u) | (layers && !(layers&PR_PAUSE)?1u<<B_PLAY:0u) |
+              (layers&1?1u<<B_ENV:0u) | (layers&2?1u<<B_LFO:0u),plat_keys());
 }

@@ -38,8 +38,8 @@ static int panel_knob(int i)
 
 static int practice_input(uint32_t down)
 {
-    if (down&((1u<<B_ARP)|(1u<<B_SEQ))) {
-        int bit=down&(1u<<B_ARP)?PR_DRONE:PR_TALAM;
+    if (down&((1u<<B_ENV)|(1u<<B_LFO))) {
+        int bit=down&(1u<<B_ENV)?PR_DRONE:PR_TALAM;
         layers^=bit;
         if (!(layers&3)) layers=0;
         tala_focus=(layers&3)==3?bit==PR_TALAM:!!(layers&PR_TALAM);
@@ -61,7 +61,7 @@ static int practice_input(uint32_t down)
         layers^=PR_PAUSE;
         pr_switch(layers);
     }
-    if ((layers&3)==3 && (down&(1u<<B_EDIT))) tala_focus=!tala_focus;
+    if ((layers&3)==3 && (down&(1u<<B_SEL))) tala_focus=!tala_focus;
     if (down&(1u<<B_FX)) {                /* the first page, or back to the last used */
         int k=panel_kind();
         panel_turn(pr_at[k].page?0:pr_at[k].last?pr_at[k].last:1);

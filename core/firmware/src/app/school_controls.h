@@ -6,8 +6,15 @@ static struct { int active,mode,ex,line,speed,bpm,current,flow,part; } study;
 static const char *const part_name[]={"LISTEN + YOUR TURN","LISTEN ONLY","YOUR TURN ONLY"};
 static const char *const subjects[]={"SARALI","JANTA","DATU"};
 
-/* The concert's raga, or the one chosen here with PRESETS until the concert's changes. */
+/* The concert's raga, or the one chosen here with PRESETS. */
 static int study_id(void) { return study.current ? study.current-1 : cm_get(CP_RAGA); }
+
+static void study_raga(int d)              /* back on the concert's, it follows again */
+{
+    int id=catalog[(catalog_pos(study_id())+RAGA_N+d%RAGA_N)%RAGA_N];
+    study.current=id==cm_get(CP_RAGA)?0:id+1;
+    study.ex=study.line=0;
+}
 
 static int study_series(void)
 {
@@ -19,15 +26,24 @@ static int study_limit(int x,int lo,int hi)
     return x<lo ? lo : x>hi ? hi : x;
 }
 
+static void study_start(void)
+{
+    int id=study_id();
+    const raga_t *g=raga_get(id);
+    study.ex=study_limit(study.ex,0,school_sets(g,study_series())-1);
+    study.line=study_limit(study.line,0,school_count(g,study_series(),study.ex)-1);
+    study.line&=~1;
+    cm_school(id,study_series(),study.ex,study.line,study.speed,study.bpm,study.flow+2*study.part);
+    ann_say(subjects[study.mode],0,ANN_NOW);
+}
+
 static void study_input(uint32_t down)
 {
-    int restart=!!(down&((1u<<B_PLAY)|(1u<<B_LFO)));
-    if (!(down&(1u<<B_LFO))) {
-        study.line=cm_school_line();
-        study.ex=cm_book_ex();
-        study.line&=~1;
-        if ((down&(1u<<B_PLAY)) && cm_book_done()) study.ex=study.line=0;
-    }
+    int restart=!!(down&(1u<<B_PLAY));
+    study.line=cm_school_line();
+    study.ex=cm_book_ex();
+    study.line&=~1;
+    if (restart && cm_book_done()) study.ex=study.line=0;
     if (down&(1u<<B_SEL)) {
         study.part=(study.part+1)%3;
         restart=1;
@@ -43,7 +59,7 @@ static void study_input(uint32_t down)
         int d=study_limit(plat_enc(r),-1000,1000);
         if (!d) continue;
         switch (r) {
-        case EN_PRESET: study.current=1+catalog[(catalog_pos(study_id())+RAGA_N+d%RAGA_N)%RAGA_N]; study.ex=study.line=0; break;
+        case EN_PRESET: study_raga(d); break;
         case EN_ALGO: study.ex+=d; study.line=0; break;
         case EN_SELECT: study.line+=2*d; break;
         case EN_K1: study.bpm=study_limit(study.bpm+d,40,140); break;
@@ -54,13 +70,5 @@ static void study_input(uint32_t down)
         }
         restart=1;
     }
-    if (restart) {
-        int id=study_id();
-        const raga_t *g=raga_get(id);
-        study.ex=study_limit(study.ex,0,school_sets(g,study_series())-1);
-        study.line=study_limit(study.line,0,school_count(g,study_series(),study.ex)-1);
-        study.line&=~1;
-        cm_school(id,study_series(),study.ex,study.line,study.speed,study.bpm,study.flow+2*study.part);
-        ann_say(subjects[study.mode],0,ANN_NOW);
-    }
+    if (restart) study_start();
 }

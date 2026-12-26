@@ -158,23 +158,78 @@ void cm_set_violin_level(int value)
 }
 
 static int preset_max(int row) { return row == TN_HALL || row == TN_DRONE || row == TN_PLAYERS ? 5 : 4; }
-int cm_tone_hi(int k) {
-    if (k == TN_CHAR && edit_part == PART_PLAYERS && cm_get(CP_VOICE) == VX_NADASWARAM) return 4;
-    return (unsigned)k >= TN_COUNT ? 0 : k == TN_CHAR ? preset_max(tone_row()) : 100; }
+#include "players.h"
+int cm_tone_hi(int k)
+{
+    if ((unsigned)k >= TN_COUNT) return 0;
+    if (k != TN_CHAR) return 100;
+    if (edit_part == PART_GROUP) return yours_kept || cm_mix() == MIX_YOURS ? MIX_YOURS : MIXES - 1;
+    return edit_part == PART_PLAYERS && cm_get(CP_VOICE) == VX_NADASWARAM ? 4 : preset_max(tone_row());
+}
 
+/* the PLAYERS page: the mridangam plays; the side drums' knob (0: none of them) */
+static int drum_in(void)
+{
+    const volatile uint8_t *t = tone[TN_PLAYERS];
+    return t[TN_K2] > (t[TN_CHAR] == 1 ? 50 : 0);
+}
+static int side_level(void)
+{
+    const volatile uint8_t *t = tone[TN_PLAYERS];
+    int who = t[TN_CHAR], v = t[who == 4 ? TN_K4 : TN_K3];
+    return (who == 1 || who == 2) && v <= 50 ? 0 : v;
+}
 int cm_tone_get(int k)
 {
+    int p = page_param(k);
+    if (edit_part == PART_GROUP && k == TN_K2 && !drum_in()) return 0;
+    if (p >= 0) return cm_get(p);
+    if (edit_part == PART_GROUP) return k == TN_CHAR ? cm_mix() : k == TN_K3 ? side_level() : 0;
     if (k == TN_CHAR && edit_part == PART_PLAYERS && tone[TN_PLAYERS][k] == 5 && !cm_morsing()) return 0;
     return (unsigned)k < TN_COUNT ? tone[tone_row()][k] : 0;
 }
 
 void cm_tone_set(int k, int v)
 {
-    int hi = cm_tone_hi(k);
-    if (hi) {
+    int hi = cm_tone_hi(k), p = page_param(k);
+    if (p >= 0) {
+        if (edit_part == PART_GROUP && k == TN_K2 && v > 0 && !drum_in()) {      /* the mridangam comes in */
+            if (tone[TN_PLAYERS][TN_CHAR] == 1) tone[TN_PLAYERS][TN_CHAR] = 2;
+            tone[TN_PLAYERS][TN_K2] = 50;
+            tone_dirty = 1;
+        }
+        cm_set(p, v);
+    } else if (edit_part == PART_GROUP) {
+        if (k == TN_CHAR) cm_mix_set(clampi(v, 0, hi));
+        else {                            /* the side drums together, or the one the preset names */
+            int who = tone[TN_PLAYERS][TN_CHAR];
+            v = clampi(v, 0, hi);
+            if (who == 1 || who == 2) {
+                if (!v) return;
+                if (!drum_in()) tone[TN_PLAYERS][TN_K2] = 0;      /* (they come in, the mridangam does not) */
+                tone[TN_PLAYERS][TN_CHAR] = 0, who = 0;
+            }
+            if (who != 4) tone[TN_PLAYERS][TN_K3] = (uint8_t)v;
+            if (who != 3) tone[TN_PLAYERS][TN_K4] = (uint8_t)v;
+            tone_dirty = 1;
+        }
+    } else if (hi) {
         tone[tone_row()][k] = (uint8_t)clampi(v, 0, hi);
         tone_dirty = 1;
     }
+}
+
+/* who the PLAYERS row leaves in */
+const char *cm_who(void)
+{
+    static const char *const left[2][8] = {             /* by the drums that are out: bit 0 the mridangam, 1 and 2 the others */
+        {"FULL GROUP","GHATAM + KANJIRA","MRIDANGAM + KANJIRA","KANJIRA ONLY","MRIDANGAM + GHATAM","GHATAM ONLY","MRIDANGAM ONLY","NO DRUMS"},
+        {"FULL GROUP","TAVIL 2 + TALAM","TAVIL + TALAM","TALAM ONLY","TWO TAVILS","TAVIL 2 ONLY","ONE TAVIL","NO DRUMS"}};
+    const volatile uint8_t *t = tone[TN_PLAYERS];
+    int who = t[TN_CHAR], n = cm_get(CP_VOICE) == VX_NADASWARAM, out = !drum_in();
+    out |= !(t[TN_K3] > (who == 1 || who == 2 || who == 4 ? 50 : 0)) << 1 | !(t[TN_K4] > (who == 1 || who == 2 || who == 3 ? 50 : 0)) << 2;
+    if (!cm_get(CP_MRIDANGAM)) out = 7;
+    return !(out & 4) && cm_morsing() ? "WITH MORSING" : left[n][out];
 }
 
 const char *cm_tone_name(int k)
@@ -203,6 +258,13 @@ const char *cm_tone_name(int k)
         [TN_ELECTRIC] = {"BOW","PICKUP","ROSIN","WARMTH"}
     };
     static const char *const group[] = {"TANPURA","HALL","PLAYERS","EFFECTS"};
+    if (edit_part == PART_GROUP && k < TN_COUNT) {
+        int who = tone[TN_PLAYERS][TN_CHAR], n = cm_get(CP_VOICE) == VX_NADASWARAM;
+        if (k == TN_CHAR) return "PLAYERS";
+        if (k == TN_K3) return who == 3 ? n ? "TAVIL 2" : "GHATAM" : who == 4 ? n ? "TALAM" : "KANJIRA" : cm_two_drums() ? "GHATAM" : "SIDE DRUMS";
+        if (n && k < TN_K3) return k == TN_K1 ? "OTTU" : "TAVIL";
+    }
+    if (page_param(k) >= 0) return cm_param(page_param(k))->name;
     int row = tone_row();
     if (row>=TN_WOMAN) row=TN_SWARA;
     if (row == TN_PLAYERS && k == TN_K4 && cm_morsing()) return "MORSING";
@@ -229,7 +291,6 @@ void cm_tone_text(int k, char *b, int len)
         [TN_SAX] = {"JAZZ","VELVET","WARM","BRIGHT","AIRY"},
         [TN_DRONE] = {"CLASSIC","DEEP","BRIGHT","WARM","SOFT","RICH"},
         [TN_HALL] = {"SABHA","PRACTICE","GRAND","TEMPLE","COURT","STUDIO"},
-        [TN_PLAYERS] = {"FULL GROUP","NO DRUMS","MRIDANGAM ONLY","MRIDANGAM + GHATAM","MRIDANGAM + KANJIRA","WITH MORSING"},
         [TN_FX] = {"BYPASS","WARM","WIDE","ECHO","SPARKLE"},
         [TN_KEYS] = {"GRAND","PEARL","ROOM","HAMMER","SILK"},
         [TN_VIOLA] = {"CONCERT","DARK","BRISK","VELVET","OPEN"},
@@ -240,13 +301,16 @@ void cm_tone_text(int k, char *b, int len)
         [TN_SWARA] = {"CLEAR","MELLOW","PROJECT","SOFT","LYRIC"},
         [TN_ELECTRIC] = {"SILK","NIGHT","BRIGHT","VELVET","AURORA"}
     };
-    static const char *const temple[] = {"FULL GROUP","NO DRUMS","ONE TAVIL","TWO TAVILS","TAVIL + TALAM"};
+    if (!cm_tone_hi(k)) { put(b, len, ""); return; }
+    if (edit_part == PART_GROUP) {
+        if (k == TN_CHAR) put(b, len, mix_name(cm_mix()));
+        else put_int(b, len, cm_tone_get(k));
+        return;
+    }
     int row=edit_part==PART_VIOLIN ? 2 : tone_row();
     if (row>=TN_WOMAN) row=TN_SWARA;
-    if (!cm_tone_hi(k))
-        put(b, len, "");
-    else if (k == TN_CHAR)
-        put(b, len, (row == TN_PLAYERS && cm_get(CP_VOICE) == VX_NADASWARAM ? temple : names[row])[cm_tone_get(k)]);
+    if (k == TN_CHAR)
+        put(b, len, row == TN_PLAYERS ? cm_who() : names[row][cm_tone_get(k)]);
     else
         put_int(b, len, cm_tone_get(k));
 }
@@ -374,7 +438,6 @@ static int mem = MEM_KEEP;
 static uint8_t playing;
 static struct { uint8_t item, form, raga, tala, pct; } now_;   /* the concert's item sounding (item 0: none) */
 static uint8_t closing;                  /* v13, the mangalam: 1 asked (the Auto piece's last notes still out), 2 sounding */
-#define MG_KALAM 60                       /* (composer.c's: the mangalam's pace at most) */
 static uint8_t pphase;                    /* the pallavi's phase now (cm_status solo 8..10), 0 none */
 static uint32_t seed = 1u;
 static float sa_hz = 130.8128f;
@@ -470,9 +533,7 @@ static const raga_t *R(void);
 static int T(void) { return now_.item && closing != 2 ? now_.tala : par[CP_TALA]; }
 static int kalam_now(void)
 {
-    if (closing == 2)
-        return par[CP_KALAM] > MG_KALAM ? MG_KALAM : par[CP_KALAM];
-    return now_.item ? clampi(par[CP_KALAM] * now_.pct / 100, 40, now_.form == CF_VARNAM ? COMP_VN_KALAM : 120) : par[CP_KALAM];
+    return closing == 2 ? comp_pace(par[CP_KALAM], CF_MANGALAM, 100) : now_.item ? comp_pace(par[CP_KALAM], now_.form, now_.pct) : par[CP_KALAM];
 }
 static void sympathetic(void)
 {
@@ -484,14 +545,16 @@ static void sympathetic(void)
 
 static int company(void)                  /* who sits beside the lead, for comp_accompany */
 {
-    return (cm_two_drums() ? 3 : vx_has_violin(par[CP_VOICE]) ? 1 : par[CP_VOICE] == VX_NADASWARAM ? 2 : 0) | cm_morsing() << 2 |
-           (vx_muted() & 7) << 3;
+    int v = par[CP_VOICE], two = cm_two_drums();
+    int violin = vx_has_violin(v) && violin_level[vx_singer(v)];      /* (silenced: no turns to wait through) */
+    return (violin ? two ? 3 : 1 : v == VX_NADASWARAM ? 2 : 0) | cm_morsing() << 2 |
+           ((par[CP_MRIDANGAM] ? vx_muted() & 7 : 7) | two << 2) << 3;
 }
 
 int cm_absent(void)
 {
     return vx_muted() | (cm_get(CP_MRIDANGAM) ? 0 : 7) | cm_two_drums() << 2 | !cm_get(CP_TANPURA) << 3 |
-           (cm_has_violin() && !cm_violin_level()) << 4;
+           (cm_has_violin() && (!cm_violin_level() || !cm_get(CP_LEAD))) << 4;      /* (hers is under the lead's) */
 }
 
 static void apply_tone(void)
@@ -559,6 +622,7 @@ static void apply(int p)
         cfg_dirty = 1;
         break;
     case CP_TANPURA: case CP_MRIDANGAM: case CP_LEAD: case CP_REVERB:
+        if (req.acc != company()) cfg_dirty = 1;      /* (the drums at 0: no solo to wait through) */
         vx_levels((float)par[CP_TANPURA] * 0.01f, (float)par[CP_MRIDANGAM] * 0.01f, (float)par[CP_LEAD] * 0.01f,
                   (float)par[CP_REVERB] * 0.01f);
         break;
@@ -886,12 +950,12 @@ static void take(void)                    /* the producer: the requests, in orde
     if (keep == MEM_OFF)
         comp.user.n = 0;
     if (kept.fresh && (kept.raga < 0 || kept.raga == cf.raga)) {   /* the raga turned to: its saved line; or a line let go */
-        comp_adopt(&comp, kept.L, kept.d, kept.n, kept.raga);
+        comp_adopt(&comp, kept.L, kept.d, keep == MEM_OFF ? 0 : kept.n, kept.raga);
         kept.fresh = 0;
         gone = p_urq = urq;
     }
     if (rq != p_rq) {                     /* a piece afresh (Home: the player's line forgotten) */
-        int mine = kept.n && kept.raga == cf.raga;   /* (the raga's saved line stays) */
+        int mine = keep != MEM_OFF && kept.n && kept.raga == cf.raga;   /* (the raga's saved line stays) */
         comp_adopt(&comp, kept.L, kept.d, mine ? kept.n : 0, cf.raga);
         gone = p_urq = urq;
         comp_init(&comp, sd);
@@ -963,6 +1027,7 @@ void cm_idle(void)
     }
 }
 
+static int handed;                        /* the lead has the violin's notes */
 static void now_set(int item, int form, int raga, int tala, int pct)   /* the concert's item: its raga, its drone, its pace */
 {
     uint8_t dirty = cfg_dirty;
@@ -1056,8 +1121,7 @@ static comp_ev_t *peek(void)              /* the next event of this piece, or NU
 
 static void key(int L, int on)            /* L: a ladder position */
 {
-    int i, j;
-    L = clampi(L, RAGA_LMIN(R()), RAGA_LMAX(R()));
+    int i, j, at = clampi(L, RAGA_LMIN(R()), RAGA_LMAX(R()));   /* (held as pressed: the raga may turn before it is let go) */
     for (i = 0; i < nheld && held[i] != L; i++)
         ;
     if (on) {
@@ -1065,7 +1129,7 @@ static void key(int L, int on)            /* L: a ladder position */
             return;
         phr_n = phr_i = 0;                /* (a key ends a phrase playing) */
         held[nheld++] = (int8_t)L;
-        key_note(L, ln.src == LS_KEYS ? ln.L : RAGA_NONE);
+        key_note(at, ln.src == LS_KEYS ? ln.L : RAGA_NONE);
         if (playing) {                    /* the lead listens: the motif grows, an answer waits */
             if (nmotif < 16)
                 motif_at[nmotif] = tick, motif[nmotif++] = ln.L;
@@ -1083,7 +1147,7 @@ static void key(int L, int on)            /* L: a ladder position */
         return;
     if (nheld) {                          /* back to a key still held */
         if (i == nheld)
-            key_note(held[nheld - 1], ln.L);
+            key_note(clampi(held[nheld - 1], RAGA_LMIN(R()), RAGA_LMAX(R())), ln.L);
         return;
     }
     lead_stop();
@@ -1602,7 +1666,7 @@ void cm_visit_voice(int target,int voice)
 }
 void cm_pause(int on) { post(C_PAUSE,!!on,0); }
 void cm_hold(int on) { post(C_HOLD,!!on,0); }
-void cm_home(void) { post(C_HOME,0,0); }
+void cm_home(void) { gone = req.urq; post(C_HOME,0,0); }   /* (the player's line forgotten, playing or not) */
 
 static void visit(int target,int voice)
 {
@@ -1743,7 +1807,7 @@ static void drain(void)
         case C_MEMORY:
             mem = c.a;
             ans_due = 0, nmotif = 0;          /* (a line waiting was for the setting before) */
-            request(0);
+            if (!closing) request(0);         /* (the mangalam goes on to its end) */
             break;
         case C_SEED:
             mg_off();                     /* (Home: a new piece in the knobs' raga, the mangalam left) */
@@ -1804,6 +1868,7 @@ void pr_switch(int mode)
 
 void cm_init(void)
 {
+    yours_kept = 0;
     forget_pages();
     metronome.active=0;
     practice_mode=0;
@@ -1880,7 +1945,7 @@ int cm_memory_get(void) { return mem_ui; }
 
 int cm_now(int p)
 {
-    if (!pub.item && !(pub.closing == 2 && par[CP_STAGE] >= ST_CONCERT))   /* (its mangalam's, when stopped, too) */
+    if (!pub.item && pub.closing != 2)    /* (the mangalam's own) */
         return cm_get(p);
     return p == CP_RAGA ? pub.raga : p == CP_TALA ? pub.tala : p == CP_KALAM ? pub.kalam : cm_get(p);
 }
@@ -2002,11 +2067,16 @@ static void music(int n)                  /* the clock, the events due, the lead
         }
         if (pe->kind == EV_ITEM) {
             now_set(pe->section + 1, pe->part, pe->vel, pe->depth, pe->stroke);
-            if (pe->part == CF_MAIN)
-                pub.stage = ST_ALAPANA;   /* (the breath before it: not the last piece's kriti) */
+            if (pe->part == CF_MAIN || pe->part == CF_SLOW)
+                pub.stage = ST_ALAPANA;   /* (the breath before it: not the last piece's kriti, nor beats) */
             nmotif = 0;                   /* (a motif begun in the last raga) */
             ans_n = ans_i = 0, ans_due = 0;
             pub.back = (uint8_t)(pub.back + pe->accent);
+            evq_r++;
+            continue;
+        }
+        if (pe->kind == EV_TALA) {        /* the main piece's, turned while it was still in free time */
+            now_.tala = pe->depth;
             evq_r++;
             continue;
         }
@@ -2025,11 +2095,12 @@ static void music(int n)                  /* the clock, the events due, the lead
                 if (k >= VX_MR_THA)
                     pub.hands[1]++;
             }
-        } else if (pe->acc) {
+        } else if (pe->acc && !(handed = !(req.acc & 3) && pe->stage == ST_ALAPANA && (handed || ln.src == LS_NONE))) {
             if ((par[CP_VOICE] == VX_NADASWARAM || vx_has_violin(par[CP_VOICE])) && !comp_quiet() &&
                 apn < 4)
                 apend[apn].e = *pe, apend[apn++].wait = ACC_LAG;
         } else if (!comp_quiet()) {
+            if (!pe->acc) handed = 0;     /* (the violin left in its own alapana: the lead sings on from there) */
             /* Swaram includes a theme and returns. For a solfa voice,
              * pronounce those as well. Free alapana carries one vowel. */
             int solfa=pe->part==PT_SWARA || pe->part==PT_KORVAI;
@@ -2155,14 +2226,20 @@ void cm_render(int32_t *out, uint32_t n, uint32_t gain_q12)
     int link=practice.v[PR_LINK];
     if (mode || link) snapshot=practice;
     vx_link(link && !mode?&snapshot:0);
+    static float open_ = 1.0f;            /* 1 sounding, 0 paused: 5 ms between, no click */
     while (n) {
-        int k = n > VX_BLOCK ? VX_BLOCK : (int)n, i;
-        if (held_clock || (page==CM_CONCERT && concert_paused) || (page==CM_MENU && !mode)) {
+        int k = n > VX_BLOCK ? VX_BLOCK : (int)n, i, still = page == CM_CONCERT && concert_paused;
+        if (held_clock || (still && open_ <= 0.0f) || (page==CM_MENU && !mode)) {
             for (i=0;i<k;i++) l[i]=r[i]=0;
         } else if (mode) practice_mix(l,r,k,mode,&snapshot);
         else {
             schedule(k);
             vx_render(l, r, k);
+            if (still || open_ < 1.0f)
+                for (i = 0; i < k; i++) {
+                    open_ = fm_clampf(open_ + (still ? -1.0f : 1.0f) / 220.0f, 0.0f, 1.0f);
+                    l[i] *= open_, r[i] *= open_;
+                }
         }
         for (i = 0; i < k; i++) {
             if (usb) {
@@ -2179,7 +2256,7 @@ void cm_render(int32_t *out, uint32_t n, uint32_t gain_q12)
     }
     pub.playing = playing && !concert_paused;
     pub.closing = closing;
-    pub.item = now_.item, pub.form = now_.form;
+    pub.item = now_.item, pub.form = now_.form, pub.pct = now_.pct;
     pub.raga = (uint8_t)(R() - raga_get(0)), pub.tala = (uint8_t)T(), pub.kalam = (uint8_t)kalam_now();
     if (!playing) {
         pub.stage = (uint8_t)par[CP_STAGE];

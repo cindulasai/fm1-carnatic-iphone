@@ -22,15 +22,18 @@ static void guru_note(int ok)
         if (studio.nq<4) studio.queue[studio.nq++]=key;
     }
 }
+static int guru_raga(void) { return studio.own?studio.own-1:cm_get(CP_RAGA); }   /* the raga chosen; a missed question brings its own */
+static int guru_new;                       /* the raga or the phrase turned: a new question, none that was missed */
 static void coach_restart(void)
 {
     studio.result=studio.guess=studio.hits=studio.taps=0;
     studio.last_tap=-1;
     studio.saved=0;
     if (studio.mode==GURU) {
-        studio.fresh=studio.nq && studio_random(2)?2:1;
+        studio.fresh=studio.nq && !guru_new && studio_random(2)?2:1;
+        guru_new=0;
         if (studio.fresh==2) { studio.id=studio.queue[0]>>3; studio.set=studio.queue[0]&7; }
-        else studio.set=studio_random(RAGA_NPRAY);
+        else { studio.id=guru_raga(); studio.set=studio_random(RAGA_NPRAY); }
     }
     if (studio.mode==COMPARE) {
         if (studio.tune) studio.target=studio_random(2);
@@ -60,21 +63,24 @@ static void coach_restart(void)
 
 static void coach_start(void)
 {
-    studio.id=cm_get(CP_RAGA);
-    studio.set=studio.row=studio.offset=0;
-    studio.level=studio.streak=studio.nq=0;
+    int m=studio.mode, piece=m==SWARAJATI || m==VARNAM;
+    const place_t *p=&places.at[m];
+    int begun=p->how&128;
+    studio.id=studio.own?studio.own-1:m==DAILY?SCHOOL_BASE:cm_get(CP_RAGA);
+    studio.set=study_limit(p->set,m==VARNAM?2:0,m==SWARAJATI?1:drill_sets(m)-1);
+    studio.row=study_limit(p->row,0,drill_rows(m,studio.set)-1);
+    studio.level=m==GURU?study_limit(p->x,0,2):0;
+    studio.tune=m==COMPARE && p->x;
+    studio.offset=(m==CURVE || m==ORNAMENT) && !begun?85:m==CURVE || m==ORNAMENT?study_limit(p->x,0,100):piece && p->x;
+    studio.streak=studio.nq=0;
     fix_dir=1;
-    if (studio.mode==SWARAJATI || studio.mode==VARNAM) {
-        studio.set=studio.mode==VARNAM?2:0;
-        studio.id=pieces[studio.set].id;
-    }
-    if (studio.mode==RHYTHM) {
+    if (piece) studio.id=pieces[studio.set].id;
+    if (m==RHYTHM && !begun) {
         studio.set=rhythm_set(pr_get(PR_TALA),pr_get(PR_JATI));
         studio.bpm=study_limit(pr_get(PR_BPM),40,140);
     }
-    if (studio.mode==CURVE) studio.offset=85;
-    if (studio.mode==DAILY) studio.id=SCHOOL_BASE;
     coach_restart();
+    if (piece && studio.flow) cm_auto(1);
 }
 
 static void coach_award(void)
@@ -89,13 +95,12 @@ static int same_section(const char *a,const char *b)
     return *a==*b;
 }
 
-static void coach_input(uint32_t down,uint32_t keys,int sel,int raga,int set,int tempo,int tune)
+static void coach_input(uint32_t down,uint32_t keys,int sel,int raga,int set,int tempo,int tune,int k3)
 {
     int m=studio.mode,n=drill_sets(m);
     int play=!!(down&(1u<<B_PLAY));
     if (m==SWARAJATI || m==VARNAM) {
-        int flow=plat_enc(EN_K3);
-        if (flow) { studio.flow=flow>0; cm_auto(studio.flow); }
+        if (k3) { studio.flow=k3>0; cm_auto(studio.flow); }
         studio.row=study_limit(cm_school_line(),0,pieces[studio.set].n-1);
         if (raga) {
             /* The swarajatis are pieces 0-1, the varnams the rest: PRESETS goes round within the group. */
@@ -124,16 +129,14 @@ static void coach_input(uint32_t down,uint32_t keys,int sel,int raga,int set,int
     }
     int redo=0;
     if (m==ECHO) {
-        int flow=plat_enc(EN_K3);
-        if (flow) { studio.flow=flow>0; cm_auto(studio.flow); }
+        if (k3) { studio.flow=k3>0; cm_auto(studio.flow); }
     }
     if (m==LAKSHANA && sel) {
         studio.row=study_limit(studio.row+sel,0,3);
         if (!(set || tempo || raga || play)) return;
     }
     if (m==COMPARE) {
-        int q=plat_enc(EN_K3);
-        if (q) { studio.tune=q>0; studio.result=0; redo=1; }
+        if (k3) { studio.tune=k3>0; studio.result=0; redo=1; }
         if (sel && studio.tune) { if (!studio.result) studio.guess=study_limit(studio.guess+sel,0,1); }
         else if (sel) { studio.row^=1; redo=1; }
         if (raga) { studio.row=(studio.row&1)|2*(((studio.row>>1)+raga%RAGA_NPRAY+RAGA_NPRAY)%RAGA_NPRAY); raga=0; redo=1; }
@@ -148,21 +151,28 @@ static void coach_input(uint32_t down,uint32_t keys,int sel,int raga,int set,int
     }
     if (m==KORVAI) {
         if (raga) { studio.row=(studio.row&7)|8*((studio.row/8+raga%4+4)%4); raga=0; redo=1; }
-        if (sel) { studio.row=(studio.row&~7)|(((studio.row&7)+sel%8+8)%8); redo=1; }
+        if (sel && !korvai_only(studio.row,studio.set)) { studio.row=(studio.row&~7)|(((studio.row&7)+sel%8+8)%8); redo=1; }
     }
     if (m==MANODHARMA && sel) { studio.row=(studio.row+sel%6+6)%6; redo=1; }
     if (m==ORNAMENT && raga) fix_dir=raga<0?-1:1;
     if (m==RHYTHM) raga=0;
     if (m==DAILY) tempo=0;
-    if (raga) studio.id=catalog[(catalog_pos(studio.id)+RAGA_N+raga%RAGA_N)%RAGA_N];
+    if (m==GURU && (raga || set)) { guru_new=1; studio.id=guru_raga(); }
+    if (raga) {
+        studio.id=catalog[(catalog_pos(studio.id)+RAGA_N+raga%RAGA_N)%RAGA_N];
+        raga_own();
+    }
     if (m==CURVE || m==ORNAMENT) {
-        int mode=plat_enc(EN_K3);
-        studio.row=study_limit(studio.row+mode,0,2);
+        studio.row=study_limit(studio.row+k3,0,2);
         studio.offset=study_limit(studio.offset+tune,0,100);
-        if (mode) tune=1;
+        if (k3) tune=1;
     } else if (m==RHYTHM && tune) studio.row=study_limit(studio.row+tune,0,2);
     else tune=0;
     studio.bpm=study_limit(studio.bpm+tempo,40,140);
+    if (tempo && !(set || tune || raga || redo) && (m==GAP || m==GURU || (m==COMPARE && studio.tune))) {   /* the same question, at another pace */
+        cm_drill(studio.id,m,studio.set,studio.row,studio.bpm,studio.offset);
+        return;
+    }
     if (set || tempo || tune || raga || redo) {
         studio.set=(studio.set+n+set%n)%n;
         coach_restart();
@@ -216,9 +226,9 @@ static void coach_input(uint32_t down,uint32_t keys,int sel,int raga,int set,int
         if (studio.taps>=999) studio.hits=studio.taps=0;
         ++studio.taps;
         if (studio.result==1 && ++studio.hits>=kv.strokes+1) { studio.hits=0; coach_award(); }
-    } else if (m==DAILY && !studio.result && cm_school_line()>=5*daily_minutes(studio.set)) {
-        coach_award();
-    }
+    } else if (m==DAILY && cm_school_line()<5*daily_minutes(studio.set)) studio.last_tap=0;   /* (begun: the line before a restart is not its end) */
+    else if (m==DAILY && !studio.result && !studio.last_tap) coach_award();
+
     if (play && (m==LAKSHANA || m==MANODHARMA || m==ORNAMENT || (m==COMPARE && !studio.tune)) && step>=d.n) coach_award();
     if (play) {
         if ((m==GAP || m==GURU) && studio.result<0) {

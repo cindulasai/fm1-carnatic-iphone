@@ -245,12 +245,10 @@ static int enc_param(int r)
 {
     if (ui.page == PAGE_TONE || layers || (ui.page == PAGE_MAIN && (studio.page || study.active)))
         return -1;
-    if (ui.page == PAGE_NOTES && r == EN_SELECT)
-        return -1;
     if (r == EN_PRESET && (studio.page || study.active))
         return -1;
-    if (ui.page == PAGE_SCALE && r >= EN_K1)
-        return MIX_PARAM[r - EN_K1];
+    if (ui.page != PAGE_MAIN && r != EN_PRESET)      /* SCL's pages are for reading: only the raga turns */
+        return -1;
     return ENC_PARAM[r];
 }
 
@@ -321,6 +319,8 @@ int fm1_enc_options(int r, int *chosen)
         return *chosen = catalog_pos(cm_get(p)), RAGA_N;
     if (p == CP_VOICE)
         return *chosen = voice_pos(cm_get(p)), (int)sizeof voice_order;
+    if (p == CP_STAGE)                               /* the knob stops at PALLAVI: the concerts have buttons of their own */
+        return *chosen = play_stage, ST_PALLAVI + 1;
     *chosen = cm_get(p) - cm_param(p)->lo;
     return cm_param(p)->hi - cm_param(p)->lo + 1;
 }

@@ -143,6 +143,15 @@ static inline korvai_t korvai_make(int row,int eduppu)
     }
     return k;
 }
+static inline int korvai_only(int row,int eduppu)   /* every variant is this one: nothing else fits the tala */
+{
+    korvai_t a=korvai_make(row,eduppu);
+    for (int i=0;i<8;i++) {
+        korvai_t b=korvai_make((row&~7)|i,eduppu);
+        if (a.P!=b.P || a.G!=b.G || a.R!=b.R) return 0;
+    }
+    return 1;
+}
 /* The stroke wanted at pulse q of the K pulses (0 none): 1 run-in, 2 phrase start, 3 phrase body. */
 static inline int korvai_at(const korvai_t *k,int q)
 {

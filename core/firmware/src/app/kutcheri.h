@@ -101,11 +101,34 @@ static void flower(int x, int y, uint16_t c)
     art_dot(x,y,bronze);
 }
 
+/* AUTO's stage and the single parts' (0), CONCERT's (1), CONCERT RTP's (2): told apart at a glance. */
+static int occasion;
+static costume_t dressed(costume_t c,int woman)   /* the concerts': Kanchipuram silk with a border in contrast, or a cream
+                                                    * veshti and angavastram, both with zari */
+{
+    static const costume_t silks[][3]={
+        {{RGB(128,16,44),RGB(226,148,26),RGB(255,196,72)}, {RGB(128,16,44),RGB(22,80,168),RGB(96,164,240)},
+         {RGB(150,84,14),RGB(190,24,58),RGB(240,84,84)}},
+        {{RGB(134,18,48),RGB(24,142,84),RGB(82,206,128)}, {RGB(8,84,70),RGB(232,112,30),RGB(255,172,66)},
+         {RGB(8,82,64),RGB(206,30,76),RGB(255,98,112)}}};
+    if (!occasion) return c;
+    if (!woman) return jasmine;
+    return silks[occasion-1][c.cloth==peacock.cloth || c.cloth==violet.cloth ? 0 : c.cloth==lotus.cloth || c.cloth==turmeric.cloth ? 1 : 2];
+}
 static void backdrop(int time)
 {
     /* Pleated velvet, a silk valance, flower swags, brass lamps and a woven dais. */
-    static const uint16_t fold[] = {RGB(49,10,42),RGB(70,13,46),RGB(90,17,49),
-        RGB(109,22,51),RGB(123,27,53),RGB(95,18,45),RGB(63,11,38)};
+    static const uint16_t fold[][7] = {
+        {RGB(49,10,42),RGB(70,13,46),RGB(90,17,49),RGB(109,22,51),RGB(123,27,53),RGB(95,18,45),RGB(63,11,38)},
+        {RGB(6,32,26),RGB(8,46,34),RGB(10,60,42),RGB(14,75,50),RGB(20,88,56),RGB(12,65,44),RGB(7,39,30)},
+        {RGB(36,12,48),RGB(50,17,64),RGB(66,23,82),RGB(82,30,98),RGB(96,37,111),RGB(70,25,86),RGB(43,14,56)}
+    };
+    static const uint16_t ground[][6] = {  /* the riser, its cloth, the carpet's border, the carpet, its line, the front */
+        {RGB(82,22,53),RGB(133,35,62),RGB(80,19,47),RGB(145,36,51),RGB(190,60,45),RGB(62,23,60)},
+        {RGB(12,58,40),RGB(22,92,60),RGB(12,62,42),RGB(140,32,40),RGB(214,140,46),RGB(12,50,38)},
+        {RGB(60,22,72),RGB(98,38,108),RGB(64,22,76),RGB(132,28,52),RGB(214,140,46),RGB(52,18,62)}
+    };
+    const uint16_t *floor=ground[occasion];
     /* Keep the silhouettes clear against cool curtains and warm wood. */
     static const uint16_t fabric[][3] = {
         {0}, {RGB(39,26,24),RGB(73,42,35),RGB(88,52,37)},
@@ -116,25 +139,27 @@ static void backdrop(int time)
     };
     int hall=cm_hall();
     for (int i=0; i<80; i++)
-        cv_rect(3*i,0,3,90,hall ? fabric[hall][i%5<3 ? i%5 : 4-i%5] : fold[i%7]);
+        cv_rect(3*i,0,3,90,hall ? fabric[hall][i%5<3 ? i%5 : 4-i%5] : fold[occasion][i%7]);
     if (hall==4) {
         oval(185,23,11,11,silk);
         oval(181,20,10,10,fabric[4][1]);
         for (int i=0;i<25;i++) cv_pset((i*83)%240,8+(i*31)%49,ivory);
     }
     /* Rear riser: the musicians sit behind the front carpet, above its edge. */
-    cv_rect(0,72,240,55,RGB(82,22,53));
-    cv_rect(10,76,220,16,RGB(133,35,62));
+    cv_rect(0,72,240,55,floor[0]);
+    cv_rect(10,76,220,16,floor[1]);
     cv_rect(9,92,222,1,gold);
     cv_rect(9,94,222,2,bronze);
     for (int i=12;i<230;i+=8)
         cv_rect(i,97,4,2,sandal);
-    cv_rect(0,101,240,93,RGB(80,19,47));
+    cv_rect(0,101,240,93,floor[2]);
     cv_rect(0,104,240,3,bronze);
-    cv_rect(0,116,240,60,RGB(145,36,51));
-    cv_rect(0,119,240,2,RGB(190,60,45));
+    for (int i=8;occasion && i<232;i+=8)      /* the temple border of the silks */
+        for (int j=0;j<4;j++) cv_rect(i+3-j,109+j,2*j+1,1,gold);
+    cv_rect(0,116,240,60,floor[3]);
+    cv_rect(0,119,240,2,floor[4]);
     cv_rect(0,172,240,1,bronze);
-    cv_rect(0,176,240,18,RGB(62,23,60));
+    cv_rect(0,176,240,18,floor[5]);
     cv_rect(0,174,240,1,gold);
     cv_rect(0,193,240,1,bronze);
     for (int side=0; side<2; side++) {
@@ -219,6 +244,7 @@ static void arm(int x,int y,int ex,int ey,int px,int py,complexion_t f)
  * has a longer torso, bent knees and a second layer of pleats. */
 static void seated(int x,int y,int size,int woman,costume_t c,complexion_t f)
 {
+    c=dressed(c,woman);
     int h=18+size*10, w=10+size*4, k=y+h+9;
     oval(x,k+6,w+9,6,RGB(60,14,36));
     if (size==3) {
@@ -707,6 +733,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
 
     cv_begin(240,194,ink);
     place(0,0,8,0,0);
+    occasion=cm_get(CP_STAGE)==ST_CONCERT ? 1 : cm_get(CP_STAGE)==ST_CONCERT_RTP ? 2 : 0;
     backdrop(t);
     place(120,32,9,0,5);
     perform(DRONE_SEAT,34);
@@ -966,6 +993,5 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     if (st->playing)
         beat_dots(st->aksharas>12?128:120,179,cm_now(CP_TALA),st->akshara,st->aksharas!=0);
     else
-        ui_control(120,177,plat_ms()/3000%3==2?"^REC^ PRACTICE   ^EDIT^ GUIDE    PRESS ^PLAY":
-                           plat_ms()/3000%3?"^LFO^ LEARN   ^GLO^ PHRASES   PRESS ^PLAY":"^ARP^ DRONE  ^SEQ^ TALA  ^SCL^ SCALE  PRESS ^PLAY",1);
+        ui_control(120,177,plat_ms()/3000%2?"^SEQ^ PRACTICE   ^FX^ SOUND   PRESS ^PLAY":"^ENV^ DRONE  ^LFO^ TALA  ^SCL^ RAGA  PRESS ^PLAY",1);
 }

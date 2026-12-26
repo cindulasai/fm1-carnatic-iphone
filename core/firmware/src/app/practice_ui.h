@@ -81,7 +81,7 @@ static void practice_draw(void)
     if (page==1) cm_tone_text(TN_CHAR,v,sizeof v);
     if (page==1) ui_text(70,2,&FONT_XS,"PRESETS",sandal,1);
     ui_text(page==1?153:120,2,&FONT_XS,page==1?v:page==6?"USE STRINGS IN CONCERT":tala_focus?
-        "PRESETS TALA    ENV MASTER":box?"PRESETS  TANPURA / ANALOG":"PRESETS  TO SHRUTI BOX",silk,1);
+        "PRESETS TALA":box?"PRESETS  TANPURA / ANALOG":"PRESETS  TO SHRUTI BOX",silk,1);
     for (int i=0;i<4;i++) {
         int key=panel_knob(i), x=30+60*i;
         if (page!=1 && key<0) continue;
@@ -101,8 +101,8 @@ static void practice_draw(void)
     }
     ui_text(120,76,&FONT_XS,pr_at[panel_kind()].page?"FX  BACK       SELECT  MORE":
         pr_at[panel_kind()].last>1?"FX  LAST PAGE  SELECT  MORE":"FX  TONE       SELECT  MORE",mint,1);
-    ui_text(120,98,&FONT_XS,(layers&3)==3?(tala_focus?"EDIT  DRONE     HOME  EXIT":"EDIT  TALAM     HOME  EXIT"):
-            tala_focus?"ARP  ADD DRONE    HOME  EXIT":"SEQ  ADD TALAM    HOME  EXIT",gold,1);
+    ui_text(120,98,&FONT_XS,(layers&3)==3?(tala_focus?"SCL  DRONE     HOME  EXIT":"SCL  TALAM     HOME  EXIT"):
+            tala_focus?"ENV  ADD DRONE    HOME  EXIT":"LFO  ADD TALAM    HOME  EXIT",gold,1);
     message_box(30);
     cv_blit(0,120);
 }

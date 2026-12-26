@@ -177,7 +177,7 @@ static void swara_control(float hz)
     s2.push[2]+=.030f*(s2.push[1]-s2.push[2]);     /* (smoothed twice: a shaking faster than lungs move is a grain) */
     float push=s2.push[2];
     float loud=ld.env*ld.vel*(.45f+.55f*ld.brs)*(1+1.5f*push);
-    float ee=front, mouth=0, lift=1;
+    float ee=front, mouth=0, lift=1.7f;    /* (swara names: as loud as the line they grow from, measured 2026-12-26) */
     if (s2.free) {
         /* An alapana: a voice's push, the mouth opening as the note grows and as it climbs; ri opens to aa; a joined
          * note is marked by the throat, not cut; the end sinks a little and may close to a hum. */

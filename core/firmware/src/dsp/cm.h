@@ -39,6 +39,7 @@ typedef struct {
     uint8_t keys_held;                    /* how many of the player's keys are down */
     uint8_t item, form;                   /* the concert: its item now, from 1 (0: none), its CF_* (composer.h) */
     uint8_t raga, tala, kalam;            /* what sounds now: the knobs', or the concert item's (cm_now) */
+    uint8_t pct;                          /* the item's pace, of the knob's */
     uint8_t back;                         /* counts the player's lines come back in a concert's last item */
     uint8_t line;                         /* counts the player's lines taken as a theme (send_line) */
     uint8_t lead_src;                     /* who the lead is playing for: 0 none, 1 composer, 2 keys, 3 the answer */
@@ -68,12 +69,16 @@ enum { TN_BACKING = 6, TN_MANDOLIN = 8, TN_CHITRA, TN_SAX, TN_DRONE, TN_HALL, TN
 enum { TN_CHAR, TN_K1, TN_K2, TN_K3, TN_K4, TN_COUNT };
 int cm_has_violin(void);
 int cm_two_drums(void);                 /* the keyboard: the kanjira rests */
-enum { PART_LEAD, PART_VIOLIN, PART_DRONE, PART_HALL, PART_PLAYERS, PART_FX, PART_COUNT };
+enum { PART_LEAD, PART_VIOLIN, PART_DRONE, PART_HALL, PART_PLAYERS, PART_FX, PART_GROUP, PART_COUNT };   /* PLAYERS: the engine's
+                                         * row; the panel's page is GROUP, with the levels (players.h) */
 void cm_tone_part(int part);
 int cm_part(void);
 int cm_hall(void);
 int cm_morsing(void);
 int cm_violin_level(void);
+int cm_mix(void);                       /* the players' preset, 8: the player's own mix */
+void cm_mix_set(int i);
+const char *cm_who(void);
 int cm_absent(void);                    /* turned down to nothing, so not on the stage: bit 0 mridangam, 1 ghatam, 2 kanjira or
                                          * morsing (nadaswaram: tavils, talam), 3 tanpura, 4 violin */
 void cm_set_violin_level(int value);

@@ -4,7 +4,7 @@
 static struct {
     float drone[4], player[4], feedback, damping, width, send;
     float drive, chorus, echo, air;
-} room;
+} room, now;                              /* what the knobs say; the same on its way there (glide) */
 /* the players turned all the way down by the PLAYERS preset and knobs: bit 0 the mridangam (or first tavil), 1 the ghatam
  * (second tavil), 2 the kanjira (talam), 3 the tanpura (ottu) */
 int vx_muted(void)
@@ -27,27 +27,26 @@ void vx_scene(int part, int ch, const float t[4])
             {0}, {-.25f,.5f,-.35f,.6f}, {.45f,-.45f,.65f,0},
             {-.35f,.45f,-.4f,.2f}, {-.6f,.4f,-.55f,-.45f}, {.75f,-.2f,.35f,.35f}
         };
-        for (int i=0;i<4;i++) room.drone[i] = fm_clampf(shape[ch][i]+t[i],-1,1);
+        for (int i=0;i<4;i++) room.drone[i] = knob_span(shape[ch][i],t[i],1,-1,1);
     } else if (part == VX_HALL) {
         static const float hall[][4] = {
-            {1,.55f,.86f,1}, {.35f,.4f,.44f,0}, {1.25f,.48f,.895f,1.05f},
+            {1,.55f,.86f,1}, {.35f,.4f,.44f,.2f}, {1.25f,.48f,.895f,1.05f},
             {1.4f,.35f,.926f,1.1f}, {.7f,.72f,.32f,.35f}, {.85f,.75f,.62f,.55f}
         };
         room.width = hall[ch][0]*(1+.65f*t[0]);
-        room.damping = fm_clampf(hall[ch][1]-.26f*t[1],.09f,.93f);
-        room.feedback = fm_clampf(hall[ch][2]+.085f*t[2],.15f,.945f);
+        room.damping = knob_span(hall[ch][1],-t[1],.26f,.09f,.93f);
+        room.feedback = knob_span(hall[ch][2],t[2],.085f,.15f,.945f);
         room.send = fm_clampf(hall[ch][3]+t[3],0,1.6f);
     } else if (part == VX_PLAYERS) {
         static const float mix[][4] = {{1,1,1,1},{1,0,0,0},{1,1,0,0},{1,1,1,0},{1,1,0,1},{1,1,1,1}};
         choose_morsing(ch==5);
-        for (int i=0;i<4;i++) room.player[i] = fm_clampf(mix[ch][i]+t[i],0,1.5f);
+        for (int i=0;i<4;i++) room.player[i] = knob_span(mix[ch][i],t[i],1,0,1.5f);
     } else if (part == VX_FX) {
         static const float preset[][4] = {{0},{.65f,.08f,0,.05f},{.1f,.65f,0,.2f},
                                           {0,.1f,.65f,.1f},{.08f,.3f,.28f,.8f}};
         float a[4];
-        for (int i=0;i<4;i++) a[i]=ch ? fm_clampf(preset[ch][i]+t[i],0,1) : 0;
+        for (int i=0;i<4;i++) a[i]=ch ? knob_span(preset[ch][i],t[i],1,0,1) : 0;
         room.drive=a[0]; room.chorus=a[1]; room.echo=a[2]; room.air=a[3];
-        if (!ch) fx=(effect_t){0};
     }
 }
 
@@ -57,7 +56,7 @@ static float delays(float y)
 {
     int w=fx.w;
     float e=fx.valid>=3142 ? history[(w-3142)&(FX_LEN-1)] : 0;
-    history[w]=y+.36f*room.echo*e;
+    history[w]=y+.36f*now.echo*e;
     fx.w=(w+1)&(FX_LEN-1);
     if (fx.valid<FX_LEN) fx.valid++;
     if (!(w&15)) {
@@ -71,7 +70,7 @@ static float delays(float y)
         float a=history[(w-k)&(FX_LEN-1)], b=history[(w-k-1)&(FX_LEN-1)];
         c=a+(fx.tap-k)*(b-a);
     }
-    return room.chorus*.32f*c+room.echo*.4f*e;
+    return now.chorus*.32f*c+now.echo*.4f*e;
 }
 
 static float colour(float y)
@@ -88,7 +87,7 @@ static float colour(float y)
     float edge=y-fx.last;
     fx.last=y;
     float x=fm_clampf(2*y,-1,1);
-    return y+room.drive*(.72f*x*(1-x*x/3)-y)+room.air*edge-room.chorus*.32f*y+fx.wet;
+    return y+now.drive*(.72f*x*(1-x*x/3)-y)+now.air*edge-now.chorus*.32f*y+fx.wet;
 }
 
 static float colour_knob[3][4];
@@ -113,7 +112,7 @@ static void recital_tone(int v,int ch,const float t[4])
     };
     int j=v-VX_MANDOLIN;
     for (int i=0;i<4;i++)
-        colour_knob[j][i]=fm_clampf(t[i]+preset[j][ch][i],-1,1);
+        colour_knob[j][i]=knob_span(preset[j][ch][i],t[i],1,-1,1);
 }
 
 static void string_tune(int v,float hz,int on)

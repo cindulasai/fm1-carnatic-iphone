@@ -1,12 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Show one chromatic octave, independent of keyboard transpose. */
-static void echo_hint(int pc)
+/* The octave from the C key: white keys the raga's swaras in order (keymap.h), the first that is this one in gold. */
+static int echo_key(const raga_t *g,int l)
 {
     static const int white[]={0,2,4,5,7,9,11};
+    for (int j=0;j<7;j++) if (raga_note(g,key_swara(7+white[j],0,g))==raga_note(g,l)) return j;
+    return -1;
+}
+static void echo_hint(const raga_t *g,int l)
+{
+    int key=echo_key(g,l);
     for (int j=0;j<7;j++)
-        cv_rect(64+16*j,47,15,17,white[j]==pc?gold:ivory);
+        cv_rect(64+16*j,47,15,17,j==key?gold:ivory);
     for (int j=1;j<7;j++) if (j!=3)
-        cv_rect(59+16*j,47,9,11,white[j]-1==pc?gold:ink);
+        cv_rect(59+16*j,47,9,11,ink);
 }
 static void verse_draw(void)
 {
@@ -167,13 +173,14 @@ static void coach_draw(void)
     int beat=m==RHYTHM || m==DAILY || kv;
     int turn=m==RHYTHM?silent:gap || (curve && studio.row!=1)?0:reply;
     int akshara=kv?step%d.n/korvai_make(studio.row,s).g%(d.n/2/korvai_make(studio.row,s).g):i;
-    int done=m==DAILY && cm_school_line()>=5*daily_minutes(s);
+    int done=m==DAILY && !studio.last_tap && cm_school_line()>=5*daily_minutes(s);
+    int secret=m==COMPARE && studio.tune && !r;       /* (the quiz: nothing names what sounds) */
     char b[16],voice[24];
     cv_begin(240,157,ink);
     classroom(done?-1:turn,beat?gesture_beat(d.meter,kv?1:d.jati,akshara):0,phase,beat && m!=DAILY?0:d.notes[i],beat?akshara+1:0);
     cv_rect(0,0,240,24,plum);
     guide_line(1,courses[m],silk);
-    if (m!=RHYTHM && !kv) raga_number(studio.id,21,4,mint);
+    if (m!=RHYTHM && !kv && !secret) raga_number(studio.id,21,4,mint);
     ui_text(213,4,&FONT_XS,pr_number(b,m==GURU?studio.level+1:s+1),gold,1);
     if (m==GURU && studio.fresh==2) ui_text(213,13,&FONT_XS,"REVISIT",silk,1);
     if (curve) {
@@ -190,7 +197,7 @@ static void coach_draw(void)
     }
     cv_rect(0,140,240,17,ink);
     ui_text(120,141,&FONT_XS,m==RHYTHM?pr_cycle(d.meter,d.jati,i).name:kv?tala_get(d.meter)->name:
-            m==ORNAMENT?ornament_name[s]:m==MANODHARMA?manodharma_stage[s]:g->name,mint,1);
+            m==ORNAMENT?ornament_name[s]:m==MANODHARMA?manodharma_stage[s]:secret?"A OR B?":g->name,mint,1);
     cv_blit(0,0);
     cv_begin(240,83,ink);
     const char *hint="PRESETS RAGA   ALGO PHRASE   K4 TONE";
@@ -212,16 +219,16 @@ static void coach_draw(void)
         ui_text(78,45,&FONT_XS,pr_number(b,studio.bpm),ivory,1);
         ui_text(146,45,&FONT_XS,"K2 SPEED",gold,1);
         ui_text(193,45,&FONT_XS,studio.row==0?"1X":studio.row==1?"2X":"4X",ivory,1);
-        hint="ALGO TALA   PLAY RESET   REC BACK";
+        hint="ALGO TALA   PLAY RESET   SEQ BACK";
     } else if (kv) {
         korvai_draw(&d,step,phase);
-        hint="ALGO EDUPPU   SELECT VARIANT   PRESETS TALA";
+        hint=korvai_only(studio.row,s)?"ALGO EDUPPU   ONLY ONE FITS   PRESETS TALA":"ALGO EDUPPU   SELECT VARIANT   PRESETS TALA";
     } else {
         int w=232/d.n;
         cv_rect(0,0,240,25,ivory);
         for (int j=0;j<d.n;j++) {
             int x=120+(2*j+1-d.n)*w/2,l=d.notes[j];
-            int hide=gap && !r && j==studio.offset;
+            int hide=secret || (gap && !r && j==studio.offset);
             int cursor=m==ECHO && reply?studio.guess:i;
             if (m==ECHO && j<studio.guess) cv_rect(x-w/2,0,w,25,mint);
             if (j==cursor && !done) cv_rect(x-w/2,0,w,25,gold);
@@ -239,7 +246,7 @@ static void coach_draw(void)
         } else if (m==ECHO) {
             ui_text(120,27,&FONT_S,r>0?"WELL DONE":r<0?"TRY THAT NOTE AGAIN":reply?"SING IT, OR PLAY IT":"LISTEN",r>0?mint:gold,1);
             if (reply && r<=0)
-                echo_hint((raga_phrase_key(g,d.notes,d.n,studio.guess)+cm_get(CP_SRUTI))%12);
+                echo_hint(g,d.notes[studio.guess]);
             else ui_text(120,49,&FONT_XS,r>0?"PLAY FOR THE NEXT PHRASE":"THEN SING IT BACK, OR PLAY THE GOLD KEYS",ivory,1);
             hint=studio.flow?"PRESETS RAGA   ALGO PHRASE   K3 AUTO":"PRESETS RAGA   ALGO PHRASE   K3 LOOP";
         } else if (m==LAKSHANA) {
@@ -285,6 +292,6 @@ static void coach_draw(void)
             hint="ALGO MINUTES   PLAY RESTART";
         }
     }
-    ui_text(120,66,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):hint,mint,1);
+    ui_text(120,66,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):tempo_shown(m==DAILY?80:studio.bpm,hint),mint,1);
     cv_blit(0,157);
 }

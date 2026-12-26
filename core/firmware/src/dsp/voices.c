@@ -132,6 +132,12 @@ static int temple;                                      /* the periya melam (vx_
 static int32_t temple_t;                                /* samples since it began, to 3 s: the concert's drums rung out */
 static int tp_rest;                                     /* the tanpura rung out under the ottu: not computed */
 static float lv_tanpura = 0.7f, lv_mridangam = 0.75f, lv_lead = 0.85f, lv_reverb = 0.3f;
+/* A knob from a preset's own place, by t (at most reach either way): where a limit is nearer than that, the knob's whole half
+ * goes just as far as the limit, so no stretch of it does nothing. */
+static float knob_span(float preset, float t, float reach, float lo, float hi)
+{
+    return preset + t * fm_clampf(t < 0.0f ? preset - lo : hi - preset, 0.0f, reach);
+}
 
 static float tp_first = 0.75f;            /* the first string: mandra Pa, or mandra Ma for a raga without Pa */
 
@@ -539,15 +545,15 @@ static void veena_tone(int ch, const float t[4])
     static const float jaw[] = {0.0f, -0.55f, 0.7f, 0.22f, -0.36f};
     static const float tail[] = {0.0f, -0.36f, 0.15f, 0.85f, 0.52f};
     static const float strings[] = {0.0f, -0.18f, 0.22f, 0.78f, 0};
-    float j = fm_clampf(jaw[ch] + t[0], -1, 1), p = fm_clampf(pick[ch] + t[1], -1, 1);
-    float side = fm_clampf(strings[ch] + t[3], -1, 1);
+    float j = knob_span(jaw[ch], t[0], 1, -1, 1), p = knob_span(pick[ch], t[1], 1, -1, 1);
+    float side = knob_span(strings[ch], t[3], 1, -1, 1);
     ve.pos = 0.14f - p * (p > 0 ? 0.105f : 0.24f);
     if (ch == VX_AISLING)
         ve.pos = 0.40f - 0.22f * t[1]; /* Harp pluck apex */
     ve.noise = 0.05f + p * (p > 0 ? 0.085f : 0.045f);
     ve.loss = 0.62f + 0.24f * j;
     ve.contact = fm_maxf(j, 0);
-    ve.ring = 1.0f + 0.76f * fm_clampf(tail[ch] + t[2], -1, 1);
+    ve.ring = 1.0f + 0.76f * knob_span(tail[ch], t[2], 1, -1, 1);
     ve.side = fm_fabsf(side);
     ve.pair = fm_maxf(side, 0);              /* left: Sa only; right: all three */
 }
@@ -1660,8 +1666,8 @@ static float tv_was, tv_now;              /* the tavils at half the rate: the la
 static int tv_odd;
 static float tavils(void)
 {
-    float s = room.player[1]*(up_tick(&tv[0][0]) + up_tick(&tv[0][1]) + up_tick(&tv[0][2])) +
-              0.8f * room.player[2] * (up_tick(&tv[1][0]) + up_tick(&tv[1][1]) + up_tick(&tv[1][2]));
+    float s = now.player[1]*(up_tick(&tv[0][0]) + up_tick(&tv[0][1]) + up_tick(&tv[0][2])) +
+              0.8f * now.player[2] * (up_tick(&tv[1][0]) + up_tick(&tv[1][1]) + up_tick(&tv[1][2]));
     return s != 0.0f ? fm_tanhf(s * 0.26f) : 0.0f;
 }
 static float talam(void)
@@ -1981,6 +1987,12 @@ static __attribute__((noinline)) void linked_sample(float tg,float *l,float *r,f
     *wet+=mid*(.025f*v[PR_SPACE]);
 }
 
+static float glide(float x, float to)     /* once a block */
+{
+    x += 0.12f * (to - x);
+    return fm_fabsf(to - x) < 1e-4f ? to : x;
+}
+
 void vx_render(float *l, float *r, int n)
 {
     int i, s;
@@ -1993,10 +2005,32 @@ void vx_render(float *l, float *r, int n)
     float tg = lv_tanpura * lv_tanpura * 0.9f, send = lv_reverb * 0.35f;
     tg *= room.player[0];
     send *= room.send;
-    int effect = room.drive || room.chorus || room.air || room.echo;
+    /* the levels go to where a knob or a preset puts them in about 10 ms: no click */
+    static float level[5];
+    static int levels_on;
+    const float goal[5] = {tg, send, lv_lead * lv_lead, lv_mridangam, room.width};
+    float at[5], by[5], drum[3], drum_by[3];
+    int moving = 0;
+    for (i = 0; i < 5; i++) {
+        at[i] = levels_on ? level[i] : goal[i];
+        level[i] = glide(at[i], goal[i]);
+        by[i] = (level[i] - at[i]) / (float)n;
+        moving |= at[i] != goal[i];
+    }
+    for (i = 0; i < 3; i++) {
+        drum[i] = levels_on ? now.player[i + 1] : room.player[i + 1];
+        now.player[i + 1] = glide(drum[i], room.player[i + 1]);
+        drum_by[i] = (now.player[i + 1] - drum[i]) / (float)n;
+        moving |= drum[i] != room.player[i + 1];
+    }
+    levels_on = 1;
+    now.drive = glide(now.drive, room.drive), now.chorus = glide(now.chorus, room.chorus);
+    now.echo = glide(now.echo, room.echo), now.air = glide(now.air, room.air);
+    int effect = now.drive || now.chorus || now.air || now.echo;
+    if (!effect && fx.valid) fx = (effect_t){.left = fx.left, .right = fx.right};
     int strings = !temple && !linked && !tp_rest;       /* the tanpura's block in one run (the temple tests it by the sample) */
     static float tp_out[VX_NSTRING][VX_BLOCK], up_out[5][VX_BLOCK];
-    float lg = lv_lead * lv_lead, hz0, step, ahz0, astep;
+    float hz0, step, ahz0, astep;
     if (n > VX_BLOCK)
         n = VX_BLOCK;
     if (n < 1)
@@ -2037,6 +2071,12 @@ void vx_render(float *l, float *r, int n)
     }
     for (i = 0; i < n; i++) {
         float L = 0.0f, R = 0.0f, wet = 0.0f, hl, hr;
+        if (moving) {
+            for (s = 0; s < 5; s++) at[s] += by[s];
+            for (s = 0; s < 3; s++) drum[s] += drum_by[s];
+        }
+        const float lg = at[2], beat = at[3];
+        tg = at[0];
         {
             float y = lead(hz0 + step * (float)(i + 1)) * lg;
             /* Remove a phase discontinuity on changing synthesis model mid-note.
@@ -2104,20 +2144,20 @@ void vx_render(float *l, float *r, int n)
             temple_t++;
         {
             int concert = !temple || temple_t < 3 * VX_SR;   /* (in the temple no stroke reaches them: rung out, at rest) */
-            float d = concert ? mridangam(i) * lv_mridangam * room.player[1] : 0.0f, g = concert ? ghatam() * lv_mridangam * room.player[2] : 0.0f,
-                  k = concert ? kanjira() * lv_mridangam * room.player[3] : 0.0f;
+            float d = concert ? mridangam(i) * beat * drum[0] : 0.0f, g = concert ? ghatam() * beat * drum[1] : 0.0f,
+                  k = concert ? kanjira() * beat * drum[2] : 0.0f;
             L += d * 0.52f + g * 0.38f + k * 0.62f;  /* (the ghatam to the right, the kanjira to the left) */
             R += d * 0.48f + g * 0.62f + k * 0.38f;
             if (melam) {
-                float tv_, tl_ = drums ? talam() * lv_mridangam * room.player[3] : 0, o = ottu() * tg;
+                float tv_, tl_ = drums ? talam() * beat * drum[2] : 0, o = ottu() * tg;
                 if (!drums)
                     tv_ = 0;
                 else if (!tv_odd) {                                 /* (the tavils every other sample, half a sample late) */
                     tv_was = tv_now;
                     tv_now = tavils();
-                    tv_ = 0.5f * (tv_was + tv_now) * lv_mridangam;
+                    tv_ = 0.5f * (tv_was + tv_now) * beat;
                 } else
-                    tv_ = tv_now * lv_mridangam;
+                    tv_ = tv_now * beat;
                 L += tv_ * 0.55f + tl_ * 0.4f + o * 0.5f;   /* (the tavil a little left, the talam to the right) */
                 R += tv_ * 0.45f + tl_ * 0.6f + o * 0.5f;
                 wet += (d + g + k + tv_ + tl_) * 0.3f + o;
@@ -2127,7 +2167,7 @@ void vx_render(float *l, float *r, int n)
         }
         if (effect) {
             /* Band-limit the ambient return alongside the echo. */
-            fx.input += wet*send;
+            fx.input += wet*at[1];
             if (!fx.count) {
                 hall(.25f*fx.input,&hl,&hr,4);
                 fx.input=0;
@@ -2137,8 +2177,11 @@ void vx_render(float *l, float *r, int n)
             hl = fx.left += fx.dl;
             hr = fx.right += fx.dr;
         } else
-            hall(wet * send, &hl, &hr,1);
-        float side = .5f*(hl-hr)*(room.width-1);
+            {
+            hall(wet * at[1], &hl, &hr,1);
+            fx.left = hl, fx.right = hr;      /* (where an effect turned on takes it up) */
+        }
+        float side = .5f*(hl-hr)*(at[4]-1);
         hl += side; hr -= side;
         L += hl * 0.5f;
         R += hr * 0.5f;

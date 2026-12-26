@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* ABOUT, the last entry of the REC list: what this is, whom it thanks, the disclaimer, and the way to the source. The
+/* ABOUT, the last entry of the SEQ list: what this is, whom it thanks, the disclaimer, and the way to the source. The
  * pages are lines set by hand (tests/scenarios/s37_about.cms: every one fits the screen). */
 #define ABOUT_URL "github.com/cindulasai/fm1-carnatic"
 /* https://github.com/cindulasai/fm1-carnatic as a QR code, a row a word, the leftmost module the highest bit; a new
@@ -114,7 +114,7 @@ static void about_draw(void)
         if (half) {
             for (int i=0;i<ABOUT_PAGES;i++)
                 cv_rect(120-6*ABOUT_PAGES+12*i+3,98,6,3,i==p?gold:plum);
-            ui_text(120,102,&FONT_XS,"SELECT TURN PAGE     REC BACK",sandal,1);
+            ui_text(120,102,&FONT_XS,"SELECT TURN PAGE     SEQ BACK",sandal,1);
         }
         cv_blit(0,120*half);
     }

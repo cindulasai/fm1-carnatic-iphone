@@ -121,15 +121,20 @@ static void anchors_apply(void)            /* the settings applied: this raga's 
 {
     int id = cm_get(CP_RAGA);
     const anchor_t *r = anchor(id);
-    a_own = a_last.usual.kalam != 0;
+    anchor_t now;
+    anchor_take(&now, -1);
+    int usual = a_last.usual.kalam != 0;
+    a_own = r->kalam || (usual && memcmp(&now, &a_last.usual, (size_t)(now.fx - (uint8_t *)&now)));   /* (no anchor and
+                                            * its settings unlike the usual: a raga reset) */
     if (r->kalam) {
         anchor_give(r);
         cm_line_set(id, r->L, r->d, r->n);
     }
-    if (a_own)                             /* (no anchor: the raga was reset, its sound the factory's) */
+    if (!usual) {                          /* (a save cut short left only the raga's: it is not everybody's) */
+        if (r->kalam) anchor_factory(&a_last.usual);
+        else a_last.usual = now;
+    } else if (a_own)
         cm_fx_set(concert_lead(), r->kalam ? r->fx : 0);
-    else
-        anchor_take(&a_last.usual, -1);
 }
 
 static int anchor_store(int id)            /* the objects the raga is in (id < 0: all) */

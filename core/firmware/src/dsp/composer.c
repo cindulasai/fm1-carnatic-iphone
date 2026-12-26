@@ -3482,7 +3482,7 @@ static void concert_item(comp_t *c, int i)
     c->form = it->form;
     c->cfg = c->ask;
     c->cfg.raga = it->raga, c->cfg.tala = it->tala;
-    c->cfg.kalam = clampi(c->ask.kalam * it->pct / 100, 40, c->form == CF_VARNAM ? COMP_VN_KALAM : 120);
+    c->cfg.kalam = comp_pace(c->ask.kalam, c->form, it->pct);
     c->cfg.stage = it->form == CF_MAIN ? CS_AUTO : CS_KRITI;
     c->mangalam = it->form == CF_MANGALAM;
     e.at = c->now;
@@ -3566,7 +3566,6 @@ static void generate(comp_t *c)
     }
 }
 
-#define MG_KALAM 60                        /* the mangalam's pace at most: slow, the close [docs/V13_MANGALAM.md] */
 
 void comp_mangalam(comp_t *c)
 {
@@ -3574,7 +3573,7 @@ void comp_mangalam(comp_t *c)
         c->cfg = c->ask, c->form = CF_NONE;
     c->cfg.raga = RAGA_MADHYAMAVATI;
     c->cfg.stage = CS_KRITI;                      /* (the kriti's form, cut to the mangalam's items) */
-    c->cfg.kalam = c->cfg.kalam < MG_KALAM ? c->cfg.kalam : MG_KALAM;
+    c->cfg.kalam = c->cfg.kalam < COMP_MG_KALAM ? c->cfg.kalam : COMP_MG_KALAM;
     c->mangalam = 1, c->done = 0;
     c->qh = c->qn = 0;
     c->en = 0, c->vturn = 0, c->ech_end = 0;
@@ -3633,8 +3632,15 @@ int comp_config(comp_t *c, const comp_cfg_t *in)
         for (i = c->si + 1; i < c->nset; i++)
             if (c->set[i].form == CF_MAIN)
                 c->set[i].tala = (uint8_t)n.tala;
+        if (c->form == CF_MAIN && (c->stage == CS_ALAPANA || c->stage == CS_TANAM) && n.tala != c->cfg.tala) {
+            comp_ev_t e = {0};                    /* the main piece's kriti or pallavi is still to come: in this tala */
+            c->cfg.tala = n.tala, c->set[c->si].tala = (uint8_t)n.tala;
+            e.at = c->now, e.dur = 1, e.kind = EV_TALA, e.stage = (uint8_t)c->stage, e.depth = (uint8_t)n.tala;
+            e.piece = c->piece, e.prev = e.next = RAGA_NONE;
+            push(c, &e);
+        }
         c->ask = n;
-        c->cfg.kalam = clampi(n.kalam * c->set[c->si].pct / 100, 40, c->form == CF_VARNAM ? COMP_VN_KALAM : 120);
+        c->cfg.kalam = comp_pace(n.kalam, c->form, c->set[c->si].pct);
         c->cfg.gamaka = n.gamaka;
         return 0;
     }

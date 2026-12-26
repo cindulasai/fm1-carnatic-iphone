@@ -5,6 +5,7 @@ static void classroom(int turn,int action,int phase,int degree,int beat)
 {
     int t=(int)(ui.last_draw%3600000u);
     place(0,0,8,0,0);
+    occasion=0;
     backdrop(t);
     int big=studio.page==2 && studio.mode!=PROGRESS;
     for (int kid=0;kid<2;kid++) {
@@ -207,6 +208,6 @@ static void studio_draw(void)
     }
     if (m==PROGRESS || quiz(m))
         ui_text(120,m==PROGRESS?101:68,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):
-                m==PROGRESS?"REC BACK    PLAY RESET    HOME EXIT":"ALGO REPLAY   K4 TONE   REC BACK",mint,1);
+                m==PROGRESS?"SEQ BACK    PLAY RESET    HOME EXIT":tempo_shown(studio.bpm,"ALGO REPLAY   K4 TONE   SEQ BACK"),mint,1);
     cv_blit(0,stage);
 }
