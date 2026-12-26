@@ -961,13 +961,7 @@ static const char *const ALT[RAGA_N] = {
     [117] = "P M D P",                    /* Hamir Kalyani */
 };
 #define NPOS (4 * RAGA_MAXN + 1)
-/* Rows are initialized by build() on first use. Keep the score tables
- * in pool RAM, leaving main RAM for the audio and composer threads. */
-#ifndef EN_HOST
-#define SCORE_POOL __attribute__((section(".pool")))
-#else
-#define SCORE_POOL
-#endif
+/* Rows are initialized by build() on first use. */
 static uint32_t succ[RAGA_N][NPOS] SCORE_POOL;       /* bit b of succ[r][a]: the move a -> b (positions from RAGA_LMIN) */
 static uint8_t built[RAGA_N], vakra[RAGA_N];
 
@@ -1060,7 +1054,7 @@ int raga_moves(const raga_t *g, int L, int8_t *out)
     return n;
 }
 
-static raga_reach_t memo[NPOS];            /* the last raga's tables, each worked out once (the composer asks for the
+static raga_reach_t memo[NPOS] SCORE_POOL;            /* the last raga's tables, each worked out once (the composer asks for the
                                            * same few hundreds of times in a phrase: in the audio block's time) */
 static uint32_t memo_have;
 static int memo_r = -1;

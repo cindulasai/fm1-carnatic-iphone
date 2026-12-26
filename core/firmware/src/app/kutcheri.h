@@ -683,7 +683,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     static gesture_t note, percussion[4], cymbal;
     static const costume_t *const dress[]={&peacock,&lotus,&sapphire,&turmeric,&jasmine,&violet,&sapphire,&lotus,&peacock,
         &peacock,&violet,&turmeric,&sapphire,&jasmine,&lotus,&peacock,&sapphire,&lotus,&violet,&peacock};
-    int v=cm_get(CP_VOICE), paired=v==VX_FLUTE || vx_singer(v), temple_band=v==VX_NADASWARAM;
+    int v=cm_get(CP_VOICE), paired=cm_has_violin(), temple_band=v==VX_NADASWARAM;
     int playing=st->playing || st->lead_src, active=st->swara>=0;
     int t=playing ? (int)(ui.last_draw%3600000u) : 0;
     int pluck=active ? gesture(&note,st->strikes,ui.last_draw) : 0;
@@ -739,7 +739,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         grow(41,10,-7);
         perform(REAR_RIGHT,41);
         if (paired && cm_morsing()) mouth_harp(205,41,hit[3],t,0);
-        else if (paired)
+        else if (paired && !cm_two_drums())
             rhythm_player(205,41,1,hit[3],t+700);
     }
 
@@ -778,7 +778,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
      * tests/stage_room_test.py checks that none reaches another player. */
     static const struct { int8_t wide, tall, right, down; } hold[VX_NLEAD]={
         [VX_VEENA]={8,8,1,34}, [VX_GUITAR]={8,9,2,29}, [VX_CHITRAVINA]={8,8,1,33}, [VX_JALA]={8,8,0,34},
-        [VX_HARMONIUM]={9,8,-5,33}, [VX_SLIDE]={9,8,1,33}, [VX_KEYS]={10,9,0,24}, [VX_FUSION]={10,9,0,24},
+        [VX_HARMONIUM]={9,8,-5,33}, [VX_SLIDE]={9,8,1,33}, [VX_KEYS]={9,9,0,24}, [VX_FUSION]={10,9,0,24},
         [VX_MANDOLIN]={11,10,-1,23}, [VX_SAX]={12,11,0,24}, [VX_VIOLIN]={11,11,1,20}, [VX_ELECTRIC]={11,11,1,20},
         [VX_VIOLA]={11,11,1,20}, [VX_NADASWARAM]={11,10,0,25}, [VX_FLUTE]={9,9,-4,26}};
     place(120,52,child?8:9,0,child?33:26);

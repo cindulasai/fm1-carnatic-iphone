@@ -110,7 +110,6 @@ static inline float fm_log2f(float x)
     return (float)e + p * t;
 }
 
-static inline float fm_logf(float x) { return fm_log2f(x) * FM_LN2; }
 
 /* x^y for x > 0 (x <= 0 returns 0) */
 static inline float fm_powf(float x, float y)
@@ -196,19 +195,6 @@ static inline float fm_sqrtf(float x)
     y = y * (1.5f - 0.5f * x * y * y);
     y = y * (1.5f - 0.5f * x * y * y);
     return x * y;
-}
-
-/* 1 / sqrt(x), x > 0: the seed and two Newton steps (rel 5e-6). For gains, not for values that are
- * shown or compared: fm_sqrtf keeps three. */
-static inline float fm_rsqrtf(float x)
-{
-    fm_bits_t b;
-    float y;
-    b.f = x;
-    b.u = 0x5F375A86u - (b.u >> 1);
-    y = b.f;
-    y = y * (1.5f - 0.5f * x * y * y);
-    return y * (1.5f - 0.5f * x * y * y);
 }
 
 /* denormal / tiny-value flush for filter states */

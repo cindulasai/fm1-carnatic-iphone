@@ -66,12 +66,14 @@ int tala_tisra(const tala_t *t, uint32_t cycle, int density, uint32_t seed, stro
  * from the koraippu's samam) and player; 0 past the last. tala_koraippu: the strokes of its cycle `cycle` (ticks
  * from that samam), on each turn's instrument; returns the count (<= max). */
 /* the ghatam and kanjira accompanying the mridangam's theka (upa-pakkavadyam, in the kriti and the swaras): only
- * where the mridangam strikes (its `n` strokes `mr`, by tick), its sollu on their instruments, much softer. The
- * ghatam marks samam and, mostly, each anga's start, busier now and then a stroke off the beat; the kanjira the
- * cycle's last akshara leading back to samam and, busier, strokes off the beat. Density 0..2 as the theka's.
- * Returns the count (<= max), by tick. */
-int tala_upa(const tala_t *t, const stroke_t *mr, int n, int density, uint32_t cycle, uint32_t seed, stroke_t *out,
-             int max);
+ * where the mridangam strikes (its `n` strokes `mr`, by tick), its sollu on their instruments, softer. The
+ * ghatam goes with every stroke on the beat and a third to two thirds of those between (temple: the second tavil,
+ * samam and, mostly, each anga's start, busier now and then a stroke off the beat); the kanjira the
+ * cycle's last akshara leading back to samam and half or more of the strokes off the beat (temple: a few). The morsing in
+ * the kanjira's seat goes with each anga's start, four in five of the other strokes on the beat and a few between.
+ * Density 0..2 as the theka's. Returns the count (<= max), by tick. */
+int tala_upa(const tala_t *t, const stroke_t *mr, int n, int temple, int morsing, int density, uint32_t cycle,
+             uint32_t seed, stroke_t *out, int max);
 #define TALA_KORAIPPU 6
 int tala_turn(const tala_t *t, int k, int *start, int *len, int *player);
-int tala_koraippu(const tala_t *t, uint32_t seed, int cycle, stroke_t *out, int max);
+int tala_koraippu(const tala_t *t, int players, uint32_t seed, int cycle, stroke_t *out, int max);

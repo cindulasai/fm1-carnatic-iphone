@@ -67,6 +67,7 @@ enum { TN_BACKING = 6, TN_MANDOLIN = 8, TN_CHITRA, TN_SAX, TN_DRONE, TN_HALL, TN
        TN_WOMAN, TN_GIRL, TN_BOY, TN_VOICES };
 enum { TN_CHAR, TN_K1, TN_K2, TN_K3, TN_K4, TN_COUNT };
 int cm_has_violin(void);
+int cm_two_drums(void);                 /* the keyboard: the kanjira rests */
 enum { PART_LEAD, PART_VIOLIN, PART_DRONE, PART_HALL, PART_PLAYERS, PART_FX, PART_COUNT };
 void cm_tone_part(int part);
 int cm_part(void);

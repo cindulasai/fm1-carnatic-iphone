@@ -131,7 +131,9 @@ static const uint8_t tone_id[VX_NLEAD] = {
 /* Only the panel's edit target changes. The playing lead stays put. */
 static int edit_part;
 static volatile uint8_t violin_level[2];
-int cm_has_violin(void) { return cm_get(CP_VOICE) == VX_FLUTE || vx_singer(cm_get(CP_VOICE)); }
+int cm_has_violin(void) { return vx_has_violin(cm_get(CP_VOICE)); }
+/* the keyboard's own company: violin, mridangam, ghatam (docs/KEYBOARD.md); any other PLAYERS choice brings its own */
+int cm_two_drums(void) { return cm_get(CP_VOICE) == VX_KEYS && tone[TN_PLAYERS][TN_CHAR] == 0; }
 void cm_tone_part(int part)
 {
     edit_part = (unsigned)part < PART_COUNT && (part != PART_VIOLIN || cm_has_violin()) ? part : PART_LEAD;
@@ -143,7 +145,7 @@ static int tone_row(void)
 {
     int id = tone_id[cm_get(CP_VOICE)];
     if (edit_part >= PART_DRONE) return TN_DRONE + edit_part - PART_DRONE;
-    if (edit_part==PART_VIOLIN) return TN_BACKING + (vx_singer(cm_get(CP_VOICE)) ? 1 : id);
+    if (edit_part==PART_VIOLIN) return TN_BACKING + vx_singer(cm_get(CP_VOICE));
     return id;
 }
 int cm_violin_level(void) { return cm_has_violin() ? violin_level[vx_singer(cm_get(CP_VOICE))] : 0; }
@@ -324,7 +326,7 @@ void cm_tone_load(const cm_tones_t *t, int bytes)
 static int fx_row(int voice, int i)       /* the sound's rows (-1: no backing violin) */
 {
     return i == 0 ? tone_id[voice] : i > 1 ? TN_DRONE + i - 2 :
-           voice == VX_FLUTE ? TN_BACKING : vx_singer(voice) ? TN_BACKING + 1 : -1;
+           vx_has_violin(voice) ? TN_BACKING + vx_singer(voice) : -1;
 }
 void cm_fx_get(int voice, uint8_t v[CM_FX])
 {
@@ -392,7 +394,7 @@ static cm_status_t pub;
 #define CM_BAR() __asm__ volatile("" ::: "memory")
 #define EVQ 64                            /* events ahead, at most */
 #define LOOK 24                           /* ticks ahead, at most (two aksharas: knobs reach the music soon) */
-static comp_t comp;                       /* the producer's alone */
+static comp_t comp SCORE_POOL;                       /* the producer's alone */
 static struct { comp_ev_t e; uint32_t g0, tag; } evq[EVQ];   /* tag: the piece (request << 8 | the composer's own) */
 static volatile uint32_t evq_w, evq_r;    /* written by the producer / the render */
 static uint8_t async;                     /* 1: cm_idle composes */
@@ -485,6 +487,8 @@ static void apply_tone(void)
     float t[4];
     tone_dirty = 0;
     sympathetic();
+    if (((req.acc & 3) == 3) != cm_two_drums() || req.acc >> 2 != cm_morsing())
+        cfg_dirty = 1;                    /* (the kanjira or the morsing comes or goes) */
     for (i = 0; i < 4; i++)
         t[i] = (float)(tone[id][TN_K1 + i] - 50) * 0.02f;
     vx_tone(v, tone[id][TN_CHAR], t);
@@ -493,7 +497,7 @@ static void apply_tone(void)
             t[i] = (float)(tone[row][TN_K1 + i] - 50) * 0.02f;
         vx_scene(row - TN_DRONE, tone[row][TN_CHAR], t);
     }
-    if (v == VX_FLUTE || vx_singer(v)) {
+    if (vx_has_violin(v)) {
         int row = TN_BACKING + vx_singer(v);
         for (i = 0; i < 4; i++)
             t[i] = (float)(tone[row][TN_K1 + i] - 50) * 0.02f;
@@ -513,6 +517,7 @@ static void apply(int p)
         vx_lead(par[CP_VOICE]);
         apply_tone();
         vx_temple(par[CP_VOICE] == VX_NADASWARAM);     /* the nadaswaram comes with its periya melam */
+        vx_lead_off();                    /* (the knob past its end: the same voice, its note let go too) */
         ln.src = LS_NONE;
         acc_stop();                       /* (the violin: the flute's only) */
         cfg_dirty = 1;
@@ -660,6 +665,15 @@ static void lead_note(int L, int prev, int next, float len, float vel, int depth
         depth = 0;
     } else if (par[CP_VOICE] == VX_JALA)
         depth = (depth-50)*(depth-50)/50;
+    if (par[CP_VOICE] == VX_KEYS) {
+        /* Every swara is struck, at its own pitch; the wheel shakes it after. Only in a slow phrase does the wheel carry one
+         * stroke on to a next swara, and no further than its two semitones. */
+        artic |= src == LS_KEYS || ms < 300 || ln.slur || fm_fabsf(from - raga_cents(g, L)) > 200.0f;
+        ln.slur = (uint8_t)!(artic || ln.src == LS_NONE || L == ln.L);
+        if (!ln.slur && ln.src != LS_NONE)
+            from = raga_cents(g, L);
+        artic = !ln.slur;
+    }
     float beat=school_id>=0 ? school_duration*school_speed : 12.0f*spt;
     raga_gamaka_join(g, prev, from, L, next, ms < 1 ? 1 : ms, depth,
                      src == LS_KEYS ? 0 : (int)(beat * (1000.0f / VX_SR)), &ln.gk);   /* (a held key: free time) */
@@ -964,7 +978,7 @@ static void request(int restart)          /* the knobs (and a piece afresh) to t
 {
     req.cf.stage = par[CP_STAGE], req.cf.raga = par[CP_RAGA], req.cf.tala = par[CP_TALA];
     req.cf.kalam = par[CP_KALAM], req.cf.gamaka = par[CP_GAMAKA];
-    req.acc = par[CP_VOICE] == VX_FLUTE || vx_singer(par[CP_VOICE]) ? 1 : par[CP_VOICE] == VX_NADASWARAM ? 2 : 0;
+    req.acc = (cm_two_drums() ? 3 : vx_has_violin(par[CP_VOICE]) ? 1 : par[CP_VOICE] == VX_NADASWARAM ? 2 : 0) | cm_morsing() << 2;
     req.seed = seed;
     req.keep = mem;
     if (restart)
@@ -1999,7 +2013,7 @@ static void music(int n)                  /* the clock, the events due, the lead
                     pub.hands[1]++;
             }
         } else if (pe->acc) {
-            if ((par[CP_VOICE] == VX_FLUTE || par[CP_VOICE] == VX_NADASWARAM || vx_singer(par[CP_VOICE])) && !comp_quiet() &&
+            if ((par[CP_VOICE] == VX_NADASWARAM || vx_has_violin(par[CP_VOICE])) && !comp_quiet() &&
                 apn < 4)
                 apend[apn].e = *pe, apend[apn++].wait = ACC_LAG;
         } else if (!comp_quiet()) {
@@ -2063,7 +2077,7 @@ static void schedule(int n)
     if (lesson.n) lesson_tick(n);
     else if (playing) music(n);
     phrase_tick(n);
-    if (comp_quiet() || (par[CP_VOICE] != VX_FLUTE && par[CP_VOICE] != VX_NADASWARAM && !vx_singer(par[CP_VOICE])))
+    if (comp_quiet() || (par[CP_VOICE] != VX_NADASWARAM && !vx_has_violin(par[CP_VOICE])))
         acc_stop();                       /* (the violin yields as the lead does) */
     for (k = 0; k < apn; k++)
         if ((apend[k].wait -= (float)n) <= 0.0f) {

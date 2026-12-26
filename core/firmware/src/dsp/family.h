@@ -2,7 +2,7 @@
 /* Included by voices.c after the bow and plucked guitar. All leads share
  * the raga pitch path. The composer chooses which notes get new attacks. */
 typedef struct {
-    float p, ceramic, rim, transient, decay, body, air, wind, pair, upper, fifth, contact;
+    float p, transient, body, air, wind, contact;
 } family_state_t;
 static family_state_t family;
 static struct { int style; float k[4]; } colour_bank[VX_NLEAD-VX_KEYS];
@@ -29,6 +29,7 @@ static void family_tone(int v, int ch, const float t[4])
 }
 
 #include "bowls.h"
+#include "piano.h"
 
 static float advance(float *phase,float hz)
 {
@@ -43,6 +44,7 @@ static float family_sound(int v,float hz)
     const float *k=colour_bank[j].k;
     family_state_t *s=&family;
     if (v==VX_JALA) return bowls_sound(hz,k);
+    if (v==VX_KEYS) return piano_sound(hz,k);
     if (v==VX_SLIDE) {
         float y=guitar(hz);
         s->body+=.21f*(y-s->body);
@@ -79,21 +81,6 @@ static float family_sound(int v,float hz)
         float reed=x+(.38f+.2f*k[1])*h3+.16f*h2+(.23f+.2f*k[2])*(h2+.38f*h4);
         return .272f*level*(1+.13f*k[0]+.036f*swell)*(reed+(.065f+.06f*k[3])*s->air);
     }
-    if (v==VX_KEYS) {
-        /* Stiff-string expansion n*(1+B*(n*n-1)/2), B=.00032.
-         * Detuned unisons survive the faster hammer and treble decay. */
-        float unison=.56f*x+.23f*advance(&s->pair,hz*.9988f)+.21f*advance(&s->upper,hz*1.0016f);
-        float a=advance(&s->ceramic,hz*2.00096f);
-        float b=advance(&s->rim,hz*3.00384f);
-        float c=advance(&s->fifth,hz*5.0192f);
-        s->decay=fm_flush(s->decay*(.999979f+.000011f*k[3]));
-        float d=s->decay, hammer=s->transient*(.65f+.35f*k[0])*ld.vel;
-        float treble=(.39f+.24f*k[1])*(a+.49f*b+.31f*c*d);
-        s->body+=.075f*(unison-s->body);
-        float board=(.34f+.25f*k[2])*s->body;
-        return .34f*level*d*(unison+board+d*d*treble+
-                hammer*(.23f*h4+.17f*c+.065f*frand()*s->transient));
-    }
     int style=colour_bank[j].style;
     float index=(.39f+.3f*k[2])*(.65f+.7f*s->transient);
     float mod=style==1 ? h3 : style==2 ? x : h2;
@@ -101,30 +88,4 @@ static float family_sound(int v,float hz)
     if (style==3) wave=.86f*x+.33f*h3+.15f*(twice*h4-h3);
     if (style==4) wave=x-.48f*h2+.27f*h3-.18f*h4;
     return .32f*level*(wave+(.23f+.19f*k[1])*h2+.28f*index*h4);
-}
-
-/* A morsing occupies the optional fourth rhythm seat. Mouth opening sweeps
- * the balance of overtones above a tongue that stays at the selected Sa. */
-static struct { int enabled; float env, p, mouth, close, loss; } morsing;
-static void choose_morsing(int enabled)
-{
-    if (morsing.enabled != enabled) morsing.env=0;
-    morsing.enabled=enabled;
-}
-static void morsing_stroke(int k,float vel)
-{
-    morsing.env=vel;
-    morsing.p=0;
-    morsing.mouth=k==VX_KJ_BEND ? .13f : k==VX_KJ_NAM ? .76f : .38f;
-    morsing.close=k==VX_KJ_BEND ? .95f : .04f;
-    morsing.loss=k==VX_KJ_KI ? .996f : k==VX_KJ_BASS ? .9995f : .9991f;
-}
-static float morsing_tick(void)
-{
-    if (morsing.env<.0001f) return 0;
-    float x=advance(&morsing.p,sa_hz), z=2*fm_sin_turns(morsing.p+.25f);
-    float a=x*z,b=a*z-x,c=b*z-a,d=c*z-b;
-    morsing.mouth+=.00057f*(morsing.close-morsing.mouth);
-    morsing.env*=morsing.loss;
-    return .23f*morsing.env*(x+.6f*a+(1-morsing.mouth)*b+morsing.mouth*(d+.5f*c));
 }

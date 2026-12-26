@@ -20,7 +20,7 @@
  * The includer supplies:
  *   ann_wire_send(p, n)   one complete F0..F7 message to the host; 0 = sent, else not sent at all (no room)
  * and calls ann_frame() with each received SysEx (the bytes between F0 and F7) and ann_tick() from its main
- * loop. The app calls ann_on(), ann_say(), ann_later() and ann_where().
+ * loop. The app calls ann_say(), ann_later() and ann_where().
  * Options before the #include: ANN_NAME (the HELLO answer), ANN_WORDS_URL (gen_words.py's ann_words.h),
  * ANN_MAX (longest SAY; the SysEx send queue must hold ANN_MAX + 9 bytes, (ANN_MAX + 9) / 3 USB-MIDI
  * packets), ANN_DATA (a section for its RAM). */
@@ -54,8 +54,6 @@ static struct {
     uint8_t later_flags, later_set;
     uint32_t later_t, later_first, later_quiet;
 } ann ANN_DATA;
-
-static int ann_on(void) { return ann.on; }
 
 /* a + b (b may be 0; a 0 byte between them for HELLO's name and link) */
 static void ann_send(uint32_t cmd, uint32_t flags, const char *a, const char *b)

@@ -107,6 +107,8 @@ typedef struct {
     int qmax;                             /* the queue's deepest (tests: never full) */
     int acc;                              /* comp_accompany */
     int temple;                           /* comp_accompany 2: the periya melam */
+    int duo;                              /* comp_accompany 3: the violin and two drums, no kanjira */
+    int morsing;                          /* comp_accompany + 4: the morsing in the kanjira's seat */
     int sung;                             /* comp_voice: a singer, whose tanam has syllables */
     int fluid;                            /* comp_voice: the flute's or the violin's phrasing (v12) */
     int mangalam, done;                   /* comp_mangalam: the concert's close playing; over (EV_END from then on) */
@@ -167,7 +169,9 @@ int comp_config(comp_t *c, const comp_cfg_t *cfg);  /* clamped; a new stage or r
 void comp_accompany(comp_t *c, int on);   /* 1: the accompanying violin's notes (acc) join the lead's (v8); 2: the
                                            * periya melam (v10): the second nadaswaram's (acc: its own alapana turns,
                                            * the song in unison, swaras traded; no echoes), the tani the tavil's alone
-                                           * (no ghatam, kanjira, koraippu) */
+                                           * (no ghatam, kanjira, koraippu); 3: the violin and two drums, no
+                                           * kanjira; + 4: the morsing in the kanjira's seat, on the mridangam's
+                                           * syllables all through the song */
 void comp_voice(comp_t *c, int voice);   /* the lead (voices.h VX_*): the flute's and the violin's alapana phrased as
                                            * theirs (v12): short holds, the breath or the bow parting notes */
 void comp_next(comp_t *c, comp_ev_t *ev);           /* the next event, in time order (never fails) */

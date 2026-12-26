@@ -188,7 +188,7 @@ int tala_turn(const tala_t *t, int k, int *start, int *len, int *player)
     return 1;
 }
 
-int tala_koraippu(const tala_t *t, uint32_t seed, int cycle, stroke_t *out, int max)
+int tala_koraippu(const tala_t *t, int players, uint32_t seed, int cycle, stroke_t *out, int max)
 {
     stroke_t ph[64];
     int k, st, len, p, n = 0, mt = tala_matra_ticks(t), C = tala_cycle_ticks(t);
@@ -196,6 +196,7 @@ int tala_koraippu(const tala_t *t, uint32_t seed, int cycle, stroke_t *out, int 
         return 0;
     for (k = 0; tala_turn(t, k, &st, &len, &p); k++) {
         int at = st * mt - cycle * C, m, i;                 /* the turn's start from this cycle's samam */
+        p = k % players;
         if (at + len * mt <= 0 || at >= C)
             continue;
         m = tala_theka(t, k < 3 ? 0u : k < 7 ? 1u : 2u, 2, seed ^ 0x6B0Fu, ph, 64);   /* the step's phrase */
@@ -297,8 +298,8 @@ int tala_mohara(const tala_t *t, uint32_t seed, stroke_t *out, int max)
     return seg(out, n, max, mt, at + x, D, 4 * g, 112);
 }
 
-int tala_upa(const tala_t *t, const stroke_t *mr, int n, int density, uint32_t cycle, uint32_t seed, stroke_t *out,
-             int max)
+int tala_upa(const tala_t *t, const stroke_t *mr, int n, int temple, int morsing, int density, uint32_t cycle,
+             uint32_t seed, stroke_t *out, int max)
 {
     int i, j, k = 0, a = 0;
     uint8_t start[TALA_MAXA] = {0};
@@ -312,10 +313,15 @@ int tala_upa(const tala_t *t, const stroke_t *mr, int n, int density, uint32_t c
         int r = (int)(mix(seed ^ 0xA5u, (uint32_t)tick ^ cycle * 0x9Du) % 100u);
         if (ak >= t->aksharas)
             continue;
-        if (on ? start[ak] && (ak == 0 || r < 60 + 15 * density) : r < 6 + 8 * density)
-            k = emit(out, k, max, tick, tala_on(TL_GHATAM, mr[i].stroke), vel);
-        if (on ? ak == t->aksharas - 1 : r >= 88 - 10 * density || (ak == t->aksharas - 1 && r < 30 + 20 * density))
-            k = emit(out, k, max, tick, tala_on(TL_KANJIRA, mr[i].stroke), vel);
+        if (temple ? (on ? start[ak] && (ak == 0 || r < 60 + 15 * density) : r < 6 + 8 * density)
+                   : on || r < 35 + 15 * density)
+            k = emit(out, k, max, tick, tala_on(TL_GHATAM, mr[i].stroke), temple ? vel : mr[i].vel * 11 / 20);
+        if (morsing) {                                /* (its rests are where the ghatam plays) */
+            if (on ? start[ak] || r >= 18 : r >= 91)
+                k = emit(out, k, max, tick, tala_on(TL_KANJIRA, mr[i].stroke), mr[i].vel * 4 / 5);
+        } else if (on ? ak == t->aksharas - 1
+                      : r >= (temple ? 88 : 41) - 10 * density || (ak == t->aksharas - 1 && r < 30 + 20 * density))
+            k = emit(out, k, max, tick, tala_on(TL_KANJIRA, mr[i].stroke), temple ? vel : mr[i].vel * 3 / 5);
     }
     return k;
 }

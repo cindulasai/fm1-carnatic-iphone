@@ -10,6 +10,12 @@
  * are never oscillated. */
 #pragma once
 #include <stdint.h>
+/* the score's big tables: in pool RAM, leaving main RAM for the audio and composer threads */
+#ifndef EN_HOST
+#define SCORE_POOL __attribute__((section(".pool")))
+#else
+#define SCORE_POOL
+#endif
 
 #define RAGA_N 151
 #define RAGA_VARALI 96

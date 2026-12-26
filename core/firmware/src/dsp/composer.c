@@ -73,7 +73,7 @@ static int vdone(const int8_t *out, int m, int A)   /* the walk's end: on A, no 
     return out[m - 1] == A;
 }
 
-static int8_t vd_cand[VD_MAX][RAGA_NMOVES];   /* the search's moves at each depth: static, not on the stack */
+static int8_t vd_cand[VD_MAX][RAGA_NMOVES] SCORE_POOL;   /* the search's moves at each depth: static, not on the stack */
 static uint8_t vd_n[VD_MAX], vd_k[VD_MAX];    /* (the audio interrupt's stack is small: no recursion) */
 
 static void vd_moves(comp_t *c, const raga_reach_t *R, const int8_t *out, int j, int m, int lo, int hi, int dir)
@@ -3179,7 +3179,7 @@ static void next_stage(comp_t *c);
 static int tutti(comp_t *c, comp_ev_t *st, int ns, uint32_t at, const stroke_t *s, int part)   /* all three */
 {
     int p;
-    for (p = 0; p < TL_NPLAYER && ns < NST; p++) {
+    for (p = 0; p < (c->duo ? 2 : TL_NPLAYER) && ns < NST; p++) {
         stroke_t z = *s;
         z.stroke = (uint8_t)tala_on(p, s->stroke);
         stroke_ev(c, &st[ns++], at, &z, part);
@@ -3192,6 +3192,8 @@ static void st_add(comp_t *c, comp_ev_t *st, int *ns, uint32_t at, const stroke_
 {
     comp_ev_t e;
     int j;
+    if (c->duo && tala_player(s->stroke) == TL_KANJIRA)
+        return;
     stroke_ev(c, &e, at, s, PT_UPA);
     for (j = (*ns)++; j > 0 && st[j - 1].at > e.at; j--)
         st[j] = st[j - 1];
@@ -3205,7 +3207,7 @@ static void tala_cycle(comp_t *c)
     int C = cyc(c), ns = 0, i, j, k, m;
     uint32_t at = c->grid, endc = at + (uint32_t)C;
     static stroke_t s[NS1];                       /* (static: the audio interrupt's stack is small) */
-    static comp_ev_t st[NST];                     /* (one composer runs at a time: the scratch is shared) */
+    static comp_ev_t st[NST] SCORE_POOL;                     /* (one composer runs at a time: the scratch is shared) */
     while (c->item < c->nitem && c->t_at < endc)
         build_item(c);
     if (c->item >= c->nitem && c->t_at <= at && !c->nbn) {
@@ -3224,9 +3226,9 @@ static void tala_cycle(comp_t *c)
         if (c->temple && k >= 4)                  /* the periya melam's tani: the tavil alone (in tisra too), then the
                                                    * faran; no ghatam, no kanjira, no koraippu [NADASWARAM_RESEARCH] */
             k = 8 + TALA_KORAIPPU;
-        p = k < 4 ? TL_MRIDANGAM : k < 6 ? TL_GHATAM : TL_KANJIRA;
+        p = k < 4 ? TL_MRIDANGAM : k < 6 || c->duo ? TL_GHATAM : TL_KANJIRA;
         if (k >= 8 && k < 8 + TALA_KORAIPPU) {   /* the koraippu: tala_koraippu puts each turn on its instrument */
-            m = tala_koraippu(t, c->tseed, k - 8, s, NS1);
+            m = tala_koraippu(t, c->duo ? 2 : 3, c->tseed, k - 8, s, NS1);
             for (i = 0; i < m && ns < NST; i++)
                 stroke_ev(c, &st[ns++], at, &s[i], PT_KORAIPPU);
         } else if (k >= 8) {                      /* the faran, all three */
@@ -3235,7 +3237,7 @@ static void tala_cycle(comp_t *c)
                 ns = tutti(c, st, ns, at, &s[i], PT_TANI);
         } else {                                  /* each alone, sparser then busier: the mridangam's second pair in
                                                    * tisra */
-            int part = k < 2 ? PT_TANI : k < 4 ? PT_TISRA : k < 6 ? PT_GHATAM : PT_KANJIRA;
+            int part = k < 2 ? PT_TANI : k < 4 ? PT_TISRA : k < 6 || c->duo ? PT_GHATAM : PT_KANJIRA;
             m = part == PT_TISRA ? tala_tisra(t, c->cycle, k - 1, c->tseed, s, 64)
                                  : tala_theka(t, c->cycle, 1 + (k & 1), c->tseed ^ (uint32_t)p * 0x9E37u, s, 64);
             for (i = 0; i < m && ns < NST; i++) {
@@ -3297,8 +3299,8 @@ static void tala_cycle(comp_t *c)
                     }
             }
         {                                         /* the ghatam and kanjira, softly, where the mridangam plays */
-            stroke_t u[64];
-            int nu = tala_upa(t, s, m, c->dens, c->cycle, c->tseed, u, 64);
+            stroke_t u[128];
+            int nu = tala_upa(t, s, m, c->temple, c->morsing, c->dens, c->cycle, c->tseed, u, 128);
             for (i = 0; i < nu && ns < NST; i++)
                 if (!(land && u[i].tick == 0) && !(c->un_n && at + u[i].tick >= c->un_lo && at + u[i].tick < c->un_hi))
                     st_add(c, st, &ns, at, &u[i]);
@@ -3577,7 +3579,7 @@ void comp_init(comp_t *c, uint32_t seed)
     c->user_on = 0;
     c->form = CF_NONE;
     c->qh = c->qn = 0;
-    c->qmax = c->acc = c->temple = c->fluid = c->sung = c->mangalam = c->done = 0;
+    c->qmax = c->acc = c->temple = c->duo = c->morsing = c->fluid = c->sung = c->mangalam = c->done = 0;
     c->vrng = seed * 0x9E3779B1u ^ 0xA5C0FFEEu;
     if (!c->vrng)
         c->vrng = 1;
@@ -3588,12 +3590,15 @@ void comp_init(comp_t *c, uint32_t seed)
 }
 
 void comp_voice(comp_t *c, int voice) { c->sung = vx_singer(voice); c->fluid = voice == VX_FLUTE || voice == VX_VIOLIN || vx_singer(voice) || voice == VX_SAX || voice == VX_CHITRAVINA ||
-    voice == VX_ELECTRIC || voice == VX_KEYS || voice == VX_VIOLA || voice == VX_SLIDE || voice == VX_FUSION; }
+    voice == VX_ELECTRIC || voice == VX_VIOLA || voice == VX_SLIDE || voice == VX_FUSION; }
 
 void comp_accompany(comp_t *c, int on)   /* (the violin, or the second nadaswaram, joins or leaves: no new piece) */
 {
+    c->morsing = on >> 2 & 1;
+    on &= 3;
     c->acc = on != 0;
     c->temple = on == 2;
+    c->duo = on == 3;
 }
 
 int comp_config(comp_t *c, const comp_cfg_t *in)
