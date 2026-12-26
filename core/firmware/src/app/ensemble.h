@@ -31,6 +31,7 @@ static struct ensemble_state {
     int energy, kind, cue, grin_a, grin_b, src, line, keys;
     uint32_t cue_at, grin_at, land_at, you_at;
 } show;
+static unsigned away;                    /* 1 << a seat: nobody sits there */
 
 static unsigned stage_choice(unsigned n)
 {
@@ -55,12 +56,16 @@ static int stage_direction(int from,int to)
 
 static void acknowledge(int player,uint32_t now)
 {
-    if (show.exchange || now-show.response<(unsigned)(5200-show.energy/64*12)) return;   /* (rarer while it is quiet) */
+    if (away>>player&1 || show.exchange || now-show.response<(unsigned)(5200-show.energy/64*12)) return;   /* (rarer while it is quiet) */
     show.exchange=1;
     show.player=player;
     int before=show.listener;
     show.listener=player==LEADER ? (stage_choice(2)?show.wing:DRUMMER) : LEADER;
     if (player==LEADER && show.listener==before && stage_choice(3)) show.listener=before==DRUMMER?show.wing:DRUMMER;
+    static const uint8_t next[]={DRUMMER,RIGHT_WING,REAR_RIGHT,POT,DRONE_SEAT};
+    for (int i=0;i<5 && away>>show.listener&1;i++)
+        if (next[i]!=RIGHT_WING || show.wing==RIGHT_WING) show.listener=next[i];
+    if (away>>show.listener&1) { show.exchange=0; return; }      /* (the lead is alone) */
     show.kind=(show.kind+1+stage_choice(3))%4;      /* nod, the side-to-side shake, eyes closed, a raised brow: never twice running */
     show.delay=(115+stage_choice(145))*temper[show.listener].slow/100;
     show.depth=2+stage_choice(3)+(show.energy>150*64);
@@ -68,6 +73,7 @@ static void acknowledge(int player,uint32_t now)
     /* A quieter, delayed response from a third seat on some landings. */
     show.admirer=stage_choice(3)?(stage_choice(2)?DRONE_SEAT:POT):-1;
     if (show.admirer==player) show.admirer=DRONE_SEAT;
+    if (show.admirer>=0 && away>>show.admirer&1) show.admirer=-1;
     show.response=now;
 }
 
@@ -121,7 +127,7 @@ static void ensemble_step(const cm_status_t *s,const raga_t *g,int voice,int pai
         /* Before the cycle comes round: a look and a raised brow, not every time. */
         if (beat>0 && beat==s->aksharas-1 && show.energy>95*64 && stage_choice(5)<2) {
             show.cue=stage_choice(2)?DRUMMER:show.wing;
-            show.cue_at=now+(s->kalam?s->kalam:70)*2;
+            if (!(away>>show.cue&1)) show.cue_at=now+(s->kalam?s->kalam:70)*2;
         }
         show.beat=beat;
     }

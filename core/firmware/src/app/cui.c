@@ -43,6 +43,31 @@ static void ui_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s
 #endif
 }
 
+/* Gold for the control, cream for what it does or its value: '^' switches between them, cream first. */
+static int ui_control(int x, int y, const char *s, int centred)
+{
+    char t[2][64];                         /* the whole text, and the run being drawn */
+    int i, n = 0, k = 0, at, c = 0;
+    for (i = 0; s[i] && n < 63; i++)
+        if (s[i] != '^') t[0][n++] = s[i];
+    t[0][n] = 0;
+    n = text_w(&FONT_XS, t[0]);
+    at = x -= centred ? n / 2 : 0;
+    for (i = 0;; i++) {
+        if (s[i] && s[i] != '^' && k < 63) { t[1][k++] = s[i]; continue; }
+        t[1][k] = 0;
+        cv_text(at, y, &FONT_XS, t[1], c ? acc_col : fg_col);
+        at += text_w(&FONT_XS, t[1]);
+        if (!s[i]) break;
+        k = 0;
+        c = !c;
+    }
+#ifdef EN_HOST
+    host_text(t[0], x, n);
+#endif
+    return n;
+}
+
 /* ------------------------------------------------------------------ settings ---
  * The knobs (every parameter) and the keys' octave, saved by SAVE and restored at boot. A Carnatic signature and a
  * checksum: anything else in the object (another firmware's project, torn or corrupt bytes) leaves the defaults. */
@@ -119,7 +144,9 @@ static int settings_store(void)
     set_now.sum = set_sum(&set_now);
     return plat_store_save(OBJ_PROJ, &set_now, sizeof set_now);
 }
-static int raga_kept=-1;                   /* the raga the next power-on starts in */
+static int fx_part;                        /* the part FX was left at (PART_*); another instrument chosen: the lead */
+static int raga_kept=-1;                   /* the raga the next power-on starts in, and fx_part << 8 */
+static int raga_note_now(void) { return cm_get(CP_RAGA)|fx_part<<8; }
 static int practice_store(void)
 {
     practice_save_t pr={0};
@@ -127,14 +154,14 @@ static int practice_store(void)
     for (int i=0;i<PR_COUNT;i++) pr.data.v[i]=pr_get(i);
     pr.sum=practice_sum(&pr.data);
     if (plat_store_save(OBJ_SCENE2,&pr,sizeof pr)!=0) return -1;
-    raga_kept=cm_get(CP_RAGA);
+    raga_kept=raga_note_now();
     return plat_store_note(OBJ_SCENE2,(uint32_t)raga_kept);
 }
-static void raga_keep(uint32_t now)        /* the raga chosen, 2 s after the last turn, for the next power-on */
+static void raga_keep(uint32_t now)        /* the raga and FX part chosen, 2 s after the last turn, for the next power-on */
 {
     static uint32_t since;
     static int seen;
-    int id=cm_get(CP_RAGA);
+    int id=raga_note_now();
     if (id!=seen) {
         seen=id;
         since=now;
@@ -163,7 +190,10 @@ void settings_apply(void)
         for (int i=0;i<PR_COUNT;i++) pr_set(i,pr.data.v[i]);
     uint32_t used=0;
     raga_kept=ours?plat_store_noted(OBJ_SCENE2,&used,0):-1;
-    if (raga_kept>=0 && raga_kept<RAGA_N) raga_go(raga_kept);
+    if (raga_kept>=0 && (raga_kept&255)<RAGA_N && raga_kept>>8<PART_COUNT) {
+        fx_part=raga_kept>>8;
+        raga_go(raga_kept&255);
+    }
     if (!ours || used>50) practice_store();   /* (its erase now, before there is sound: raga_keep never needs one) */
 }
 
@@ -258,10 +288,17 @@ static void turn(int p, int32_t d, int tone)         /* (input() passes a real p
             singer_use(pair*2+singer_child[pair]);
             v=singers[singer_index];
         }
+        if (v!=cm_get(p)) fx_part=PART_LEAD;
         cm_set(p,v);
     } else
         cm_set(p, cm_get(p) + (int)d);
     announce(p, tone);
+}
+
+static void fx_open(void)                 /* there again; a part this lead has not: the lead's own */
+{
+    cm_tone_part(fx_part==PART_DRONE && cm_get(CP_VOICE)==VX_NADASWARAM ? PART_LEAD : fx_part);
+    announce(TN_CHAR,1);
 }
 
 static void tone_encoder(int r, int32_t d)
@@ -281,7 +318,7 @@ static void tone_encoder(int r, int32_t d)
             } while ((part == PART_VIOLIN && !cm_has_violin()) ||
                      (part == PART_DRONE && cm_get(CP_VOICE) == VX_NADASWARAM));
         }
-        cm_tone_part(part);
+        cm_tone_part(fx_part = part);
         announce(TN_CHAR, 1);
     } else if (r==EN_ALGO && cm_part()==PART_LEAD && vx_singer(cm_get(CP_VOICE))) {
         singer_use(singer_number(cm_get(CP_VOICE))^(d&1));     /* man and boy, or woman and girl */
@@ -322,16 +359,19 @@ static void visit_page(int target)
 }
 
 static int seq_course,seq_return,seq_layers;     /* (TALA MASTER goes back to where it was opened) */
+static int glo_course=-1,glo_return;             /* (and GLO's PHRASES; -1: they were opened from REC) */
 static int navigate(uint32_t down);
 static int view_raga(void);
 #include "studio_controls.h"
-static int guide_page, glo_id, school_seen, school_raga;
+static int guide_page, glo_id, school_seen, school_raga, school_from=-1;   /* (from: the concert's raga when last opened) */
 
 static void forget_views(void)
 {
     voice_page=CM_CONCERT;
     for (int i=0;i<CM_REC+COURSE_COUNT;i++) overrides[i]=0;
     if (studio.mode==RHYTHM) studio.mode=seq_course;
+    if (glo_course>=0) studio.mode=glo_course;
+    glo_course=-1;
     studio.page=studio_return=0;
     for (int i=0;i<COURSE_COUNT;i++) courses_saved[i].page=0;
     study.active=study.ex=study.line=school_seen=0;
@@ -386,7 +426,7 @@ static int navigate(uint32_t down)
         ui.page=ui.page==next?PAGE_MAIN:next;
 
         cm_tone_part(PART_LEAD);
-        if (ui.page==PAGE_TONE) announce(TN_CHAR,1);
+        if (ui.page==PAGE_TONE) fx_open();
         else ann_say(ui.page==PAGE_NOTES?"RAGA GUIDE":ui.page==PAGE_SCALE?"SCALE":"BACK",0,ANN_NOW);
         return 1;
     }
@@ -397,21 +437,26 @@ static int navigate(uint32_t down)
         cm_tone_part(PART_LEAD);
         return 1;
     }
-    if (ui.page!=PAGE_MAIN && play) {
+    if (ui.page!=PAGE_MAIN && play) {     /* over a silent concert: PLAY starts it and the page stays */
+        if (!studio.page && !study.active && !ui.playing) return 0;
         ui.page=PAGE_MAIN;
         cm_hold(0);
         cm_tone_part(PART_LEAD);
-        if (studio.page || study.active || ui.playing) return 1;
+        return 1;
     }
     if (!(rec || glo || lfo || layer || (play && ((study.active && !cm_book_done()) || (studio.page==2 && studio.mode<PROGRESS && !quiz(studio.mode)))))) return 0;
     int phrase=glo && ui.page==PAGE_NOTES && guide_page && guide_page<=RAGA_NPRAY?guide_page:0;
     int chosen=phrase?view_raga():cm_get(CP_RAGA);
     ui.page=PAGE_MAIN;
     cm_hold(0);
-    if (rec && studio.page) return studio_input(down,0);
+    if (rec && studio.page) { glo_course=-1; return studio_input(down,0); }
     if (studio.page) studio_leave();
     int back=(lfo && study.active) || (glo && phrases && !phrase);
-    if (glo && back) studio_return=1;
+    if (phrases && !phrase && glo_course>=0) {
+        studio.mode=glo_course;
+        studio_return=glo_return;
+        glo_course=-1;
+    } else if (glo && back) studio_return=1;
     study.active=0;
     if (layer) {
         visit_page(CM_MENU);
@@ -436,12 +481,17 @@ static int navigate(uint32_t down)
     } else if (lfo) {
         visit_page(CM_LFO);
         study.active=1;
+        if (school_from!=cm_get(CP_RAGA)) {
+            school_from=cm_get(CP_RAGA);
+            study.current=study.ex=study.line=0;
+        }
         if (!school_seen || school_raga!=study_id()) study_input(1u<<B_LFO);
         school_seen=1;
         school_raga=study_id();
     } else {
         if (phrase || glo_id!=chosen+1) courses_saved[ECHO].page=0;   /* another raga, or a phrase of the guide: afresh */
         glo_id=chosen+1;
+        if (!phrases) { glo_course=studio.mode; glo_return=studio_return; }
         studio.mode=ECHO;
         studio_enter();
         if (phrase) {
@@ -712,7 +762,7 @@ static void tone_screen(void)
     }
     ui_text(10, 61, &FONT_B, "PRESETS", label, 0);
     cm_tone_text(TN_CHAR, v, sizeof v);
-    ui_text(155, 54, text_w(&FONT_M,v)>110 ? &FONT_B : &FONT_M, v, fg_col, 1);
+    ui_text(155, 54, text_w(&FONT_M,v)<=110 ? &FONT_M : text_w(&FONT_B,v)<=124 ? &FONT_B : &FONT_XS, v, fg_col, 1);
     ui_text(87, 57, &FONT_S, "<", acc_col, 1);
     ui_text(224, 57, &FONT_S, ">", acc_col, 1);
     for (int i = 0; i <= cm_tone_hi(TN_CHAR); i++)
@@ -1025,18 +1075,15 @@ static void draw(void)
             t[k] = 0;
         }
         if (concert) {                            /* the four knobs, 1 to 4, as they sit on the panel */
-            char knob[4][32] = {"KAL ", "GAM ", "", ""};
+            char knob[4][32] = {"^KAL^ ", "^GAM^ ", "", ""};
             int wide = 0;
-            cm_param_text(CP_KALAM, cm_now(CP_KALAM), knob[0] + 4, sizeof knob[0] - 4);
-            cm_param_text(CP_GAMAKA, cm_get(CP_GAMAKA), knob[1] + 4, sizeof knob[1] - 4);
+            cm_param_text(CP_KALAM, cm_now(CP_KALAM), knob[0] + 6, sizeof knob[0] - 6);
+            cm_param_text(CP_GAMAKA, cm_get(CP_GAMAKA), knob[1] + 6, sizeof knob[1] - 6);
             cm_param_text(CP_SRUTI, cm_get(CP_SRUTI), knob[2], sizeof knob[2]);
             voice_label(knob[3], sizeof knob[3], 0);
-            for (i = 0; i < 4; i++) wide += text_w(&FONT_XS, knob[i]);
+            for (i = 0; i < 4; i++) wide += text_w(&FONT_XS, knob[i]) - (i < 2 ? 2 * text_w(&FONT_XS, "^") : 0);
             int gap = (236 - wide) / 3 < 14 ? (236 - wide) / 3 : 14, x = (240 - wide - 3 * gap) / 2;
-            for (i = 0; i < 4; i++) {
-                ui_text(x, 13, &FONT_XS, knob[i], mint, 0);
-                x += text_w(&FONT_XS, knob[i]) + gap;
-            }
+            for (i = 0; i < 4; i++) x += ui_control(x, 13, knob[i], 0) + gap;
         } else
             ui_text(120, 47, &FONT_XS, t, fg_col, 1);
     }
@@ -1085,7 +1132,8 @@ void ui_init(void)
     study.flow=1;
     study.active=study.ex=study.mode=study.line=study.speed=study.current=0;
     study.bpm=60;
-    layers=pr_page=tala_focus=0;
+    layers=tala_focus=0;
+    memset(pr_at,0,sizeof pr_at);
     ui.btn_prev = plat_buttons();
     ui.keys_prev = plat_keys();
     for (i = 0; i < (uint32_t)NE; i++)

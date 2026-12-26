@@ -2933,6 +2933,8 @@ static void build_item(comp_t *c)
     case IT_KORVAI:                               /* the tani from the next samam: the mridangam, ghatam, kanjira
                                                    * alone, the koraippu, a faran; the mohara (4 cycles), the korvai
                                                    * landing on a samam, all three; then the line at the eduppu */
+        if (c->muted == 7)                        /* (no drum playing: the song goes on) */
+            break;
         c->tn_rep = c->form == CF_MAIN ? clampi(16 * TALA_TPA / C, 1, 3) : 1;   /* (a concert's main piece: each longer) */
         c->tn_cyc = c->temple ? 4 * c->tn_rep + 1 : 8 * c->tn_rep + TALA_KORAIPPU + 1;   /* (the temple's: the tavil alone, a faran) */
         c->tn_at = c->g0 + (c->t_at - c->g0 + (uint32_t)C - 1) / (uint32_t)C * (uint32_t)C;
@@ -3200,6 +3202,14 @@ static void st_add(comp_t *c, comp_ev_t *st, int *ns, uint32_t at, const stroke_
     st[j] = e;
 }
 
+/* whose solo it is: p's; for a muted ghatam or kanjira the other one's, else the mridangam's; for a muted mridangam the
+ * ghatam's, else the kanjira's */
+static int soloist(const comp_t *c, int p)
+{
+    int q = p ? TL_NPLAYER - p : TL_GHATAM;
+    return !(c->muted >> p & 1) ? p : !(c->muted >> q & 1) ? q : p ? TL_MRIDANGAM : TL_KANJIRA;
+}
+
 /* one cycle: the items it needs built, its strokes, and the lead's notes that start in it, in time order */
 static void tala_cycle(comp_t *c)
 {
@@ -3226,9 +3236,9 @@ static void tala_cycle(comp_t *c)
         if (c->temple && k >= 4)                  /* the periya melam's tani: the tavil alone (in tisra too), then the
                                                    * faran; no ghatam, no kanjira, no koraippu [NADASWARAM_RESEARCH] */
             k = 8 + TALA_KORAIPPU;
-        p = k < 4 ? TL_MRIDANGAM : k < 6 || c->duo ? TL_GHATAM : TL_KANJIRA;
+        p = soloist(c, k < 4 ? TL_MRIDANGAM : k < 6 ? TL_GHATAM : TL_KANJIRA);
         if (k >= 8 && k < 8 + TALA_KORAIPPU) {   /* the koraippu: tala_koraippu puts each turn on its instrument */
-            m = tala_koraippu(t, c->duo ? 2 : 3, c->tseed, k - 8, s, NS1);
+            m = tala_koraippu(t, 7 & ~c->muted, c->tseed, k - 8, s, NS1);
             for (i = 0; i < m && ns < NST; i++)
                 stroke_ev(c, &st[ns++], at, &s[i], PT_KORAIPPU);
         } else if (k >= 8) {                      /* the faran, all three */
@@ -3237,7 +3247,7 @@ static void tala_cycle(comp_t *c)
                 ns = tutti(c, st, ns, at, &s[i], PT_TANI);
         } else {                                  /* each alone, sparser then busier: the mridangam's second pair in
                                                    * tisra */
-            int part = k < 2 ? PT_TANI : k < 4 ? PT_TISRA : k < 6 || c->duo ? PT_GHATAM : PT_KANJIRA;
+            int part = k == 2 || k == 3 ? PT_TISRA : p == TL_MRIDANGAM ? PT_TANI : p == TL_GHATAM ? PT_GHATAM : PT_KANJIRA;
             m = part == PT_TISRA ? tala_tisra(t, c->cycle, k - 1, c->tseed, s, 64)
                                  : tala_theka(t, c->cycle, 1 + (k & 1), c->tseed ^ (uint32_t)p * 0x9E37u, s, 64);
             for (i = 0; i < m && ns < NST; i++) {
@@ -3301,6 +3311,10 @@ static void tala_cycle(comp_t *c)
         {                                         /* the ghatam and kanjira, softly, where the mridangam plays */
             stroke_t u[128];
             int nu = tala_upa(t, s, m, c->temple, c->morsing, c->dens, c->cycle, c->tseed, u, 128);
+            if (c->muted >> TL_GHATAM & 1 && !c->temple && !c->morsing)   /* (the kanjira alone with him: twice as strong) */
+                for (i = 0; i < nu; i++)
+                    if (tala_player(u[i].stroke) == TL_KANJIRA)
+                        u[i].vel = (uint8_t)clampi(2 * u[i].vel, 1, 127);
             for (i = 0; i < nu && ns < NST; i++)
                 if (!(land && u[i].tick == 0) && !(c->un_n && at + u[i].tick >= c->un_lo && at + u[i].tick < c->un_hi))
                     st_add(c, st, &ns, at, &u[i]);
@@ -3579,7 +3593,7 @@ void comp_init(comp_t *c, uint32_t seed)
     c->user_on = 0;
     c->form = CF_NONE;
     c->qh = c->qn = 0;
-    c->qmax = c->acc = c->temple = c->duo = c->morsing = c->fluid = c->sung = c->mangalam = c->done = 0;
+    c->qmax = c->acc = c->temple = c->duo = c->morsing = c->muted = c->fluid = c->sung = c->mangalam = c->done = 0;
     c->vrng = seed * 0x9E3779B1u ^ 0xA5C0FFEEu;
     if (!c->vrng)
         c->vrng = 1;
@@ -3595,10 +3609,13 @@ void comp_voice(comp_t *c, int voice) { c->sung = vx_singer(voice); c->fluid = v
 void comp_accompany(comp_t *c, int on)   /* (the violin, or the second nadaswaram, joins or leaves: no new piece) */
 {
     c->morsing = on >> 2 & 1;
+    c->muted = on >> 3 & 7;
     on &= 3;
     c->acc = on != 0;
     c->temple = on == 2;
     c->duo = on == 3;
+    if (c->duo || c->temple)
+        c->muted |= 1 << TL_KANJIRA;      /* (no kanjira; the talam takes no solo) */
 }
 
 int comp_config(comp_t *c, const comp_cfg_t *in)

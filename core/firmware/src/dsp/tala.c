@@ -188,15 +188,18 @@ int tala_turn(const tala_t *t, int k, int *start, int *len, int *player)
     return 1;
 }
 
-int tala_koraippu(const tala_t *t, int players, uint32_t seed, int cycle, stroke_t *out, int max)
+int tala_koraippu(const tala_t *t, int who, uint32_t seed, int cycle, stroke_t *out, int max)
 {
     stroke_t ph[64];
-    int k, st, len, p, n = 0, mt = tala_matra_ticks(t), C = tala_cycle_ticks(t);
-    if (cycle < 0 || cycle >= TALA_KORAIPPU)
+    int k, st, len, p, n = 0, mt = tala_matra_ticks(t), C = tala_cycle_ticks(t), players[TL_NPLAYER], np = 0;
+    for (p = 0; p < TL_NPLAYER; p++)
+        if (who >> p & 1)
+            players[np++] = p;
+    if (!np || cycle < 0 || cycle >= TALA_KORAIPPU)
         return 0;
     for (k = 0; tala_turn(t, k, &st, &len, &p); k++) {
         int at = st * mt - cycle * C, m, i;                 /* the turn's start from this cycle's samam */
-        p = k % players;
+        p = players[k % np];
         if (at + len * mt <= 0 || at >= C)
             continue;
         m = tala_theka(t, k < 3 ? 0u : k < 7 ? 1u : 2u, 2, seed ^ 0x6B0Fu, ph, 64);   /* the step's phrase */

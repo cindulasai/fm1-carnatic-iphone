@@ -696,6 +696,8 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     int child=v==VX_SWARA_GIRL || v==VX_SWARA_BOY;
     int woman=v==VX_SWARA_WOMAN || v==VX_SWARA_GIRL || v==VX_ELECTRIC || v==VX_KEYS || v==VX_JALA || v==VX_VIOLA || v==VX_CHITRAVINA || v==VX_VEENA || v==VX_VIOLIN;
     int back=st->acc_swara>=0 && (!paired || cm_violin_level());
+    int off=cm_absent();                  /* (whoever is silenced has left the stage) */
+    away=(off&1)<<DRUMMER | (off>>1&1)<<POT | (off>>2&1)<<REAR_RIGHT | (off>>3&1)<<DRONE_SEAT | (off>>4&1)<<RIGHT_WING;
     ensemble_step(st,g,v,paired || temple_band,back,ui.last_draw);
     const expression_t *lead=&show.actor[LEADER];
     int bow=back ? show.actor[RIGHT_WING].bow/66 : -4;
@@ -710,47 +712,54 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     perform(DRONE_SEAT,34);
     if (temple_band) {
         /* The ottu, second tavil and bronze cymbals behind the two reeds. */
-        seated(63,32,0,0,turmeric,copper);
-        face(63,32,8,0,1,t%2971>2861,0,copper);
-        pipe_pose(63,38,0,0,copper);
+        if (!(off&8)) {
+            seated(63,32,0,0,turmeric,copper);
+            face(63,32,8,0,1,t%2971>2861,0,copper);
+            pipe_pose(63,38,0,0,copper);
+        }
         place(169,33,8,-6,0);
         grow(33,10,-1);
         perform(POT,33);
-        seated(169,33,0,0,jasmine,honey);
-        face(169,33,8,0,-1,t%3800>3700,0,honey);
-        barrel(169,55,16,9,1);
-        arm(160,46,153,48,152,53-hit[2],honey);
-        arm(178,46,188,48,185,53-hit[3],honey);
-        art_line(185,53-hit[3],178,50-hit[3]*2,silk);
+        if (!(off&2)) {
+            seated(169,33,0,0,jasmine,honey);
+            face(169,33,8,0,-1,t%3800>3700,0,honey);
+            barrel(169,55,16,9,1);
+            arm(160,46,153,48,152,53-hit[2],honey);
+            arm(178,46,188,48,185,53-hit[3],honey);
+            art_line(185,53-hit[3],178,50-hit[3]*2,silk);
+        }
         place(203,36,8,-1,0);
         grow(36,10,-4);
         perform(REAR_RIGHT,36);
-        rhythm_player(203,36,2,gesture(&cymbal,st->talam,ui.last_draw),t);
+        if (!(off&4)) rhythm_player(203,36,2,gesture(&cymbal,st->talam,ui.last_draw),t);
     } else {
         place(120,32,8,detail?3:-1,0);        /* (clear of the drummer's head, who sits further back for the tala hand) */
         grow(32,9,detail?-3:-2);
         perform(DRONE_SEAT,34);
-        drone_player(st,t);
+        if (!(off&8)) drone_player(st,t);
         place(170,34,9,-6,5);
         grow(34,10,-1);
         perform(POT,34);
-        rhythm_player(170,34,0,hit[2],t);
+        if (!(off&2)) rhythm_player(170,34,0,hit[2],t);
         place(205,41,8,-1,0);
         grow(41,10,-7);
         perform(REAR_RIGHT,41);
-        if (paired && cm_morsing()) mouth_harp(205,41,hit[3],t,0);
-        else if (paired && !cm_two_drums())
-            rhythm_player(205,41,1,hit[3],t+700);
+        if (paired && !(off&4)) {
+            if (cm_morsing()) mouth_harp(205,41,hit[3],t,0);
+            else rhythm_player(205,41,1,hit[3],t+700);
+        }
     }
 
     place(37,82,10,-4,0);
     grow(82,11,detail?4:21);              /* (a little further back, above the tala hand) */
     perform(DRUMMER,82);
-    drummer(37,82,hit[1],hit[0],t,temple_band);
+    if (!(off&1)) drummer(37,82,hit[1],hit[0],t,temple_band);
     place(203,82,10,4,0);
     grow(82,11,21);
     perform(paired || temple_band ? RIGHT_WING:REAR_RIGHT,82);
-    if (paired || temple_band) {
+    if (off&(paired ? 16 : temple_band ? 0 : 4)) {
+        /* nobody */
+    } else if (paired || temple_band) {
         seated(203,82,1,paired,paired ? lotus : peacock,amber);
         face(201,82,10,paired,-1,t%4020>3880,0,amber);
         if (paired)
@@ -957,5 +966,6 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     if (st->playing)
         beat_dots(st->aksharas>12?128:120,179,cm_now(CP_TALA),st->akshara,st->aksharas!=0);
     else
-        ui_text(120,177,&FONT_XS,plat_ms()/3000%3==2?"REC PRACTICE   EDIT GUIDE    PRESS PLAY":plat_ms()/3000%3?"LFO LEARN   GLO PHRASES   PRESS PLAY":"ARP DRONE  SEQ TALA  SCL SCALE  PRESS PLAY",gold,1);
+        ui_control(120,177,plat_ms()/3000%3==2?"^REC^ PRACTICE   ^EDIT^ GUIDE    PRESS ^PLAY":
+                           plat_ms()/3000%3?"^LFO^ LEARN   ^GLO^ PHRASES   PRESS ^PLAY":"^ARP^ DRONE  ^SEQ^ TALA  ^SCL^ SCALE  PRESS ^PLAY",1);
 }

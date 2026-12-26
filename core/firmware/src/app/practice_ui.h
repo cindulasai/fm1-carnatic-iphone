@@ -99,7 +99,8 @@ static void practice_draw(void)
         }
         ui_text(x,41,text_w(&FONT_S,s)>53?&FONT_B:&FONT_S,s,ivory,1);
     }
-    ui_text(120,76,&FONT_XS,pr_page?"FX  BACK       SELECT  MORE":"FX  TONE       SELECT  MORE",mint,1);
+    ui_text(120,76,&FONT_XS,pr_at[panel_kind()].page?"FX  BACK       SELECT  MORE":
+        pr_at[panel_kind()].last>1?"FX  LAST PAGE  SELECT  MORE":"FX  TONE       SELECT  MORE",mint,1);
     ui_text(120,98,&FONT_XS,(layers&3)==3?(tala_focus?"EDIT  DRONE     HOME  EXIT":"EDIT  TALAM     HOME  EXIT"):
             tala_focus?"ARP  ADD DRONE    HOME  EXIT":"SEQ  ADD TALAM    HOME  EXIT",gold,1);
     message_box(30);

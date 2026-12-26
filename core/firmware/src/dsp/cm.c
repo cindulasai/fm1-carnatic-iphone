@@ -229,7 +229,7 @@ void cm_tone_text(int k, char *b, int len)
         [TN_SAX] = {"JAZZ","VELVET","WARM","BRIGHT","AIRY"},
         [TN_DRONE] = {"CLASSIC","DEEP","BRIGHT","WARM","SOFT","RICH"},
         [TN_HALL] = {"SABHA","PRACTICE","GRAND","TEMPLE","COURT","STUDIO"},
-        [TN_PLAYERS] = {"CONCERT","PRACTICE","DUO","POT","FRAME","MORSING"},
+        [TN_PLAYERS] = {"FULL GROUP","NO DRUMS","MRIDANGAM ONLY","MRIDANGAM + GHATAM","MRIDANGAM + KANJIRA","WITH MORSING"},
         [TN_FX] = {"BYPASS","WARM","WIDE","ECHO","SPARKLE"},
         [TN_KEYS] = {"GRAND","PEARL","ROOM","HAMMER","SILK"},
         [TN_VIOLA] = {"CONCERT","DARK","BRISK","VELVET","OPEN"},
@@ -240,12 +240,13 @@ void cm_tone_text(int k, char *b, int len)
         [TN_SWARA] = {"CLEAR","MELLOW","PROJECT","SOFT","LYRIC"},
         [TN_ELECTRIC] = {"SILK","NIGHT","BRIGHT","VELVET","AURORA"}
     };
+    static const char *const temple[] = {"FULL GROUP","NO DRUMS","ONE TAVIL","TWO TAVILS","TAVIL + TALAM"};
     int row=edit_part==PART_VIOLIN ? 2 : tone_row();
     if (row>=TN_WOMAN) row=TN_SWARA;
     if (!cm_tone_hi(k))
         put(b, len, "");
     else if (k == TN_CHAR)
-        put(b, len, names[row][cm_tone_get(k)]);
+        put(b, len, (row == TN_PLAYERS && cm_get(CP_VOICE) == VX_NADASWARAM ? temple : names[row])[cm_tone_get(k)]);
     else
         put_int(b, len, cm_tone_get(k));
 }
@@ -481,14 +482,24 @@ static void sympathetic(void)
         vx_resonance(i, sa_hz * fm_exp2f(raga_cents(g, i) / 1200.0f));
 }
 
+static int company(void)                  /* who sits beside the lead, for comp_accompany */
+{
+    return (cm_two_drums() ? 3 : vx_has_violin(par[CP_VOICE]) ? 1 : par[CP_VOICE] == VX_NADASWARAM ? 2 : 0) | cm_morsing() << 2 |
+           (vx_muted() & 7) << 3;
+}
+
+int cm_absent(void)
+{
+    return vx_muted() | (cm_get(CP_MRIDANGAM) ? 0 : 7) | cm_two_drums() << 2 | !cm_get(CP_TANPURA) << 3 |
+           (cm_has_violin() && !cm_violin_level()) << 4;
+}
+
 static void apply_tone(void)
 {
     int v = par[CP_VOICE], id = tone_id[v], i;
     float t[4];
     tone_dirty = 0;
     sympathetic();
-    if (((req.acc & 3) == 3) != cm_two_drums() || req.acc >> 2 != cm_morsing())
-        cfg_dirty = 1;                    /* (the kanjira or the morsing comes or goes) */
     for (i = 0; i < 4; i++)
         t[i] = (float)(tone[id][TN_K1 + i] - 50) * 0.02f;
     vx_tone(v, tone[id][TN_CHAR], t);
@@ -497,6 +508,8 @@ static void apply_tone(void)
             t[i] = (float)(tone[row][TN_K1 + i] - 50) * 0.02f;
         vx_scene(row - TN_DRONE, tone[row][TN_CHAR], t);
     }
+    if (req.acc != company())
+        cfg_dirty = 1;                    /* (a player comes, goes or is muted) */
     if (vx_has_violin(v)) {
         int row = TN_BACKING + vx_singer(v);
         for (i = 0; i < 4; i++)
@@ -978,7 +991,7 @@ static void request(int restart)          /* the knobs (and a piece afresh) to t
 {
     req.cf.stage = par[CP_STAGE], req.cf.raga = par[CP_RAGA], req.cf.tala = par[CP_TALA];
     req.cf.kalam = par[CP_KALAM], req.cf.gamaka = par[CP_GAMAKA];
-    req.acc = (cm_two_drums() ? 3 : vx_has_violin(par[CP_VOICE]) ? 1 : par[CP_VOICE] == VX_NADASWARAM ? 2 : 0) | cm_morsing() << 2;
+    req.acc = company();
     req.seed = seed;
     req.keep = mem;
     if (restart)

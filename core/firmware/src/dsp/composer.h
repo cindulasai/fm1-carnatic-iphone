@@ -108,6 +108,7 @@ typedef struct {
     int acc;                              /* comp_accompany */
     int temple;                           /* comp_accompany 2: the periya melam */
     int duo;                              /* comp_accompany 3: the violin and two drums, no kanjira */
+    int muted;                            /* comp_accompany's drums that take no solo: 1 << TL_* */
     int morsing;                          /* comp_accompany + 4: the morsing in the kanjira's seat */
     int sung;                             /* comp_voice: a singer, whose tanam has syllables */
     int fluid;                            /* comp_voice: the flute's or the violin's phrasing (v12) */
@@ -171,7 +172,8 @@ void comp_accompany(comp_t *c, int on);   /* 1: the accompanying violin's notes 
                                            * the song in unison, swaras traded; no echoes), the tani the tavil's alone
                                            * (no ghatam, kanjira, koraippu); 3: the violin and two drums, no
                                            * kanjira; + 4: the morsing in the kanjira's seat, on the mridangam's
-                                           * syllables all through the song */
+                                           * syllables all through the song; + 8, 16, 32: the mridangam, ghatam,
+                                           * kanjira muted: another drum takes their solos, with none no tani */
 void comp_voice(comp_t *c, int voice);   /* the lead (voices.h VX_*): the flute's and the violin's alapana phrased as
                                            * theirs (v12): short holds, the breath or the bow parting notes */
 void comp_next(comp_t *c, comp_ev_t *ev);           /* the next event, in time order (never fails) */

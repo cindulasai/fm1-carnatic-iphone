@@ -64,7 +64,7 @@ int tala_tisra(const tala_t *t, uint32_t cycle, int density, uint32_t seed, stro
  * then a quarter cycle (gati 4: 4 turns) or one akshara (the chapu talas: 7 or 5 turns). The turns of a step all play
  * one sollu (each answers the last), opening on a bass stroke. tala_turn: the k-th turn's start and length (matras
  * from the koraippu's samam) and player; 0 past the last. tala_koraippu: the strokes of its cycle `cycle` (ticks
- * from that samam), on each turn's instrument; returns the count (<= max). */
+ * from that samam), shared by the players in `who` (1 << TL_*), each turn on its instrument; returns the count (<= max). */
 /* the ghatam and kanjira accompanying the mridangam's theka (upa-pakkavadyam, in the kriti and the swaras): only
  * where the mridangam strikes (its `n` strokes `mr`, by tick), its sollu on their instruments, softer. The
  * ghatam goes with every stroke on the beat and a third to two thirds of those between (temple: the second tavil,
@@ -76,4 +76,4 @@ int tala_upa(const tala_t *t, const stroke_t *mr, int n, int temple, int morsing
              uint32_t seed, stroke_t *out, int max);
 #define TALA_KORAIPPU 6
 int tala_turn(const tala_t *t, int k, int *start, int *len, int *player);
-int tala_koraippu(const tala_t *t, int players, uint32_t seed, int cycle, stroke_t *out, int max);
+int tala_koraippu(const tala_t *t, int who, uint32_t seed, int cycle, stroke_t *out, int max);

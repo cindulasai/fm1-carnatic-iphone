@@ -48,6 +48,7 @@ enum { VX_GH_NAM = VX_MR_N, VX_GH_KI, VX_GH_GUMKI, VX_GH_DHOM, VX_KJ_BASS, VX_KJ
 
 void vx_init(void);
 void vx_resonance(int index, float hz);
+int vx_muted(void);
 void vx_scene(int part, int preset, const float t[4]);
 enum { VX_DRONE, VX_HALL, VX_PLAYERS, VX_FX };
 void vx_sruti(float sa_hz);               /* madhya Sa in Hz (tanpura retunes on its next pluck) */

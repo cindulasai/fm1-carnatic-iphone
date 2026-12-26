@@ -6,7 +6,8 @@ static struct { int active,mode,ex,line,speed,bpm,current,flow,part; } study;
 static const char *const part_name[]={"LISTEN + YOUR TURN","LISTEN ONLY","YOUR TURN ONLY"};
 static const char *const subjects[]={"SARALI","JANTA","DATU"};
 
-static int study_id(void) { return study.current ? study.current-1 : SCHOOL_BASE; }
+/* The concert's raga, or the one chosen here with PRESETS until the concert's changes. */
+static int study_id(void) { return study.current ? study.current-1 : cm_get(CP_RAGA); }
 
 static int study_series(void)
 {

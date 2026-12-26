@@ -22,6 +22,7 @@ static int reset_do(int what)              /* 0: done */
         cm_set(CP_RAGA,id);
         cm_set(CP_STAGE,cm_param(CP_STAGE)->def);
         singer_use(2), singer_use(0);
+        fx_part=PART_LEAD;
         factory_practice();
     }
     if (what) {

@@ -5,6 +5,12 @@ static struct {
     float drone[4], player[4], feedback, damping, width, send;
     float drive, chorus, echo, air;
 } room;
+/* the players turned all the way down by the PLAYERS preset and knobs: bit 0 the mridangam (or first tavil), 1 the ghatam
+ * (second tavil), 2 the kanjira (talam), 3 the tanpura (ottu) */
+int vx_muted(void)
+{
+    return (room.player[1] < .01f) | (room.player[2] < .01f) << 1 | (room.player[3] < .01f) << 2 | (room.player[0] < .01f) << 3;
+}
 static float drone_control(int i) { return room.drone[i]; }
 
 #define FX_LEN 4096

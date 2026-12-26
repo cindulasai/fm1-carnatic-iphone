@@ -74,6 +74,8 @@ int cm_part(void);
 int cm_hall(void);
 int cm_morsing(void);
 int cm_violin_level(void);
+int cm_absent(void);                    /* turned down to nothing, so not on the stage: bit 0 mridangam, 1 ghatam, 2 kanjira or
+                                         * morsing (nadaswaram: tavils, talam), 3 tanpura, 4 violin */
 void cm_set_violin_level(int value);
 int cm_tone_hi(int k);                   /* 0 for an invalid control */
 int cm_tone_get(int k);
