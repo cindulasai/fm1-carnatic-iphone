@@ -55,7 +55,7 @@ import SwiftUI
     usleep(600_000)
     e.poll()
     let size = (try? Data(contentsOf: folder.appendingPathComponent("fm1-carnatic.save")).count) ?? 0
-    precondition(size == 4 + 14 * 4096, "not saved")
+    precondition(size == 4 + 56 * 4096, "not saved")
     print("preview: \(sizes.count) screens drawn, a raga picked, music played, settings saved")
   }
 }
