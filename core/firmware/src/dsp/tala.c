@@ -18,6 +18,10 @@ static const tala_t TALAS[TALA_N] = {
       K_BEAT, K_WAVE, K_WAVE}},
 };
 
+/* khanda jati ata: two laghus of 5, two drutams */
+static const tala_t ATA = {"ATA", 14, 4, 4, {5, 5, 2, 2},
+    {K_BEAT, K_FINGER, K_FINGER, K_FINGER, K_FINGER, K_BEAT, K_FINGER, K_FINGER, K_FINGER, K_FINGER, K_BEAT, K_WAVE, K_BEAT, K_WAVE}};
+
 static const char *const SOLLU[VX_ST_N] = {"Nam", "Dhin", "Chapu", "Dheem", "Ki", "Ta", "Tha", "Thom", "Gumki",
                                            "Tham", "Dhom", "Nam", "Ki", "Gumki", "Dhom", "Thom", "Gumki", "Nam", "Ki",
                                            "Tom", "Dhi", "Din", "Ta", "Ki", "Ching", "Chap"};
@@ -37,7 +41,7 @@ int tala_player(int s)
          : s < VX_TV_TOM ? TL_KANJIRA : s < VX_TL_OPEN ? TL_TAVIL : TL_TALAM;
 }
 
-const tala_t *tala_get(int t) { return &TALAS[t < 0 ? 0 : t >= TALA_N ? TALA_N - 1 : t]; }
+const tala_t *tala_get(int t) { return t == TALA_ATA ? &ATA : &TALAS[t < 0 ? 0 : t >= TALA_N ? TALA_N - 1 : t]; }
 int tala_cycle_ticks(const tala_t *t) { return t->aksharas * TALA_TPA; }
 int tala_matra_ticks(const tala_t *t) { return TALA_TPA / t->gati; }
 const char *tala_sollu(int s) { return s >= 0 && s < VX_ST_N ? SOLLU[s] : "-"; }

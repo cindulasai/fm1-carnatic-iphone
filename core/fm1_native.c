@@ -77,13 +77,14 @@ uint8_t *fm1_flash(void)
 }
 uint32_t fm1_flash_rev(void) { return nor_rev; }
 /* the sectors the firmware may write (fm1_flash_guard.h) */
-static const uint32_t PART[3][2] = {{0x97000u, 0x9F000u}, {0xDC000u, 0xE0000u}, {0xFC000u, 0xFE000u}};
-static const uint8_t SAVE_ID[4] = {'F', 'C', 'S', '1'};
+/* the songs' sectors last: a save from before the songs (FCS1) is the first three parts alone */
+static const uint32_t PART[4][2] = {{0x97000u, 0x9F000u}, {0xDC000u, 0xE0000u}, {0xFC000u, 0xFE000u}, {0xA1000u, 0xCB000u}};
+static const uint8_t SAVE_ID[4] = {'F', 'C', 'S', '2'};
 void fm1_save(uint8_t out[FM1_SAVE_SIZE])
 {
     uint8_t *p = out + 4;
     memcpy(out, SAVE_ID, 4);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         memcpy(p, fm1_flash() + PART[i][0], PART[i][1] - PART[i][0]);
         p += PART[i][1] - PART[i][0];
     }
@@ -91,10 +92,13 @@ void fm1_save(uint8_t out[FM1_SAVE_SIZE])
 int fm1_load(const uint8_t *in, size_t len)
 {
     const uint8_t *p;
-    if (!in || len != FM1_SAVE_SIZE || memcmp(in, SAVE_ID, 4))
+    int parts = 4;
+    if (in && len == 4u + 14u * 4096u && !memcmp(in, "FCS1", 4))
+        parts = 3;                     /* an older save: the songs stay as they are */
+    else if (!in || len != FM1_SAVE_SIZE || memcmp(in, SAVE_ID, 4))
         return 0;
     p = in + 4;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < parts; i++) {
         memcpy(fm1_flash() + PART[i][0], p, PART[i][1] - PART[i][0]);
         p += PART[i][1] - PART[i][0];
     }
@@ -140,6 +144,23 @@ int plat_store_noted(uint32_t obj, uint32_t *used, void (*each)(uint32_t))
 }
 int plat_store_note(uint32_t obj, uint32_t v) { return st_tail_add(obj, v); }
 
+/* songs, as plat_fm1.c does them */
+int plat_song(int place, uint32_t *info, uint32_t *secs)
+{
+    st_songs();
+    if ((unsigned)place >= PLAT_SONGS || !st_song_blocks(place))
+        return 0;
+    *info = st_song[place].info, *secs = st_song[place].secs;
+    return 1;
+}
+int plat_song_load(int place, void *dst, uint32_t max) { return st_song_load(place, dst, max); }
+int plat_song_blocks(int place) { st_songs(); return (unsigned)place < PLAT_SONGS ? st_song_blocks(place) : 0; }
+int plat_songs_room(void) { uint8_t map[6]; return st_songs_free(map); }
+int plat_song_drop(int place) { return st_song_drop(place); }
+int plat_song_save(int place, uint32_t info, uint32_t secs, const void *const part[3], const uint32_t size[3])
+{ return st_song_save(place, info, secs, part, size); }
+int plat_songs_clear(void) { return st_songs_clear(); }
+
 static int ann_wire_send(const uint8_t *p, uint32_t n) { (void)p; (void)n; return 0; }
 #include "firmware/src/announce.c"
 
@@ -156,6 +177,7 @@ static uint32_t last_frame;
 void fm1_boot(uint32_t random)
 {
     fm1_flash();
+    st_song_read = 0;
     rnd = random;
     boot_ms = 1000u;
     frames = 0;

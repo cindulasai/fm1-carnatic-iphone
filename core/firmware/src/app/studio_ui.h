@@ -26,7 +26,7 @@ static void classroom(int turn,int action,int phase,int degree,int beat)
         pose.sway=wave(t,kid?2400:3150,48);
         pose.dip=active?-12*degree-16*pulse:wave(t,2150,28)+16*pulse;
         seated(x,y,2,!kid,kid?peacock:lotus,honey);
-        face(x,y,kid?14:15,!kid,dir,blink,active?1+(phase<45):0,honey);
+        face(x,y,kid?14:15,!kid,dir,blink,active?1+(phase<45):0,VX_VEENA,honey);
         if (beat) singer_tala(x,y,action,phase,honey);
         else arm(x-13,y+17,x-25,y+34,x-16,y+42,honey);
         int cue=active?8+degree+2*pulse:!kid && turn==1?13+pulse:0;
@@ -47,8 +47,16 @@ static void classroom(int turn,int action,int phase,int degree,int beat)
     }
 }
 
+/* words over the figures: on ink, or they are lost in the mats */
+static void on_mat(int x,int y,const char *s,uint16_t c)
+{
+    int w=text_w(&FONT_XS,s);
+    cv_rect(x-w/2-4,y,w+8,14,ink);
+    ui_text(x,y,&FONT_XS,s,c,1);
+}
 #include "coach_ui.h"
 #include "about_ui.h"
+#include "help_ui.h"
 static void menu_draw(void)
 {
     static const char *const help[]={"TUNE THE SECOND NOTE TO THE FIRST","WHICH SWARA DID YOU HEAR?",
@@ -58,10 +66,11 @@ static void menu_draw(void)
         "A GUIDED SESSION, 5 TO 30 MINUTES","TWO SWARAJATIS, LINE BY LINE","VARNAMS, LINE BY LINE",
         "A RAGA'S NOTES, REST NOTES, PHRASES","TWO NEAR RAGAS, SIDE BY SIDE","QUESTIONS THAT FOLLOW YOUR LEVEL",
         "TAP THE CLOSING PATTERN BACK","ONE ORNAMENT AT A TIME","HOW AN IDEA GROWS",
-        "KEEP THE BEAT IN 42 TALAS","THANKS AND CREDITS","CLEAR SAVED SETTINGS","THE FIRST LESSONS, STEP BY STEP"};
+        "KEEP THE BEAT IN 42 TALAS","THANKS AND CREDITS","CLEAR SAVED SETTINGS","THE FIRST LESSONS, STEP BY STEP",
+        "TOUCH ANYTHING, SEE WHAT IT DOES"};
     char a[12];
-    int row,g=group_of(studio.mode,&row),first=1;
-    for (int i=0;i<g;i++) first+=groups[i].n;
+    int row,g=group_of(studio.mode,&row),first=1;                /* (HELP has no number) */
+    for (int i=1;i<g;i++) first+=groups[i].n;
     cv_begin(240,194,ink);
     cv_rect(0,0,240,30,plum);
     ui_text(28,9,&FONT_XS,"< OCT -",gold,1);
@@ -70,7 +79,7 @@ static void menu_draw(void)
     for (int i=0;i<groups[g].n;i++) {
         int y=35+22*i;
         if (i==row) cv_rect(6,y,228,21,ivory);
-        ui_text(24,y+5,&FONT_XS,pr_number(a,first+i),i==row?bronze:sandal,1);
+        ui_text(24,y+5,&FONT_XS,g?pr_number(a,first+i):"?",i==row?bronze:sandal,1);
         ui_text(44,y+3,&FONT_S,courses[groups[g].at[i]],i==row?ink:silk,0);
     }
     if (g==GROUPS-1) {
@@ -96,6 +105,7 @@ static void studio_draw(void)
     if (studio.page==1) { menu_draw(); return; }
     if (studio.page==3) { about_draw(); return; }
     if (studio.page==4) { reset_draw(); return; }
+    if (studio.page==6) { help_draw(); return; }
     if (studio.page==2 && m>=ECHO) { coach_draw(); return; }
     char a[12];
     int stage=m==PROGRESS?120:157;
@@ -124,7 +134,7 @@ static void studio_draw(void)
     if (stage==157) {
         char voice[24];
         voice_label(voice,sizeof voice,0);
-        ui_text(120,124,&FONT_XS,voice,ivory,1);
+        on_mat(120,124,voice,ivory);
         cv_rect(0,140,240,17,ink);
         if (!quiz(m)) {
             ui_text(56,141,&FONT_XS,m==GEETHAM?songs[s].name:
@@ -175,7 +185,7 @@ static void studio_draw(void)
                 }
             }
         }
-        ui_text(120,52,&FONT_XS,answer?(studio.result>0?"ANSWER CORRECT   PLAY NEXT":"ANSWER IN GREEN   PLAY NEXT"):
+        ui_text(120,52,&FONT_XS,answer?(studio.result>0?"ANSWER CORRECT   PLAY NEXT":m==MATCH?"NOT YET   PLAY NEXT":"ANSWER IN GREEN   PLAY NEXT"):
                 m==MATCH?"PLAY CHECK   ALGO REPLAY":"SELECT ANSWER   PLAY CHECK",gold,1);
     } else {
         cv_rect(0,0,240,39,ivory);

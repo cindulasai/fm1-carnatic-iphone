@@ -1265,7 +1265,7 @@ static void tanam_phrase(comp_t *c)
 /* Conventions: the eduppu is where the composition's first note falls in the tala; kalpanaswaras, wherever they
  * start, end at that same place, and the line resumes there (Wikipedia: Swara kalpana; Medium/kavyavriksha:
  * Eduppu). Sangatis are progressive variations of the line. A korvai lands on samam. */
-enum { IT_THEME, IT_SANG, IT_SWARA, IT_KORVAI, IT_FINAL, IT_CLOSE, IT_NIRAVAL, IT_TRIK, IT_VARNAM, IT_TURNS, IT_GRAND, IT_VFAST };
+enum { IT_THEME, IT_SANG, IT_SWARA, IT_KORVAI, IT_FINAL, IT_CLOSE, IT_NIRAVAL, IT_TRIK, IT_VARNAM, IT_TURNS, IT_GRAND, IT_VFAST, IT_RAGA, IT_BARE };
 static const uint8_t RLEN[6] = {1, 1, 2, 2, 4, 4};   /* each swaram round's passage, in half cycles */
 static const uint8_t SECOND[6] = {0, 0, 10, 60, 85, 45};   /* the main piece's: the first speed, then the second */
 static const uint8_t FAST[6] = {0, 0, 15, 25, 35, 45}; /* % of aksharas sung in four (intensity grows) */
@@ -1637,6 +1637,8 @@ static int vrepath(comp_t *c, comp_line_t *s, int i, int extra, int ins, int lo,
     return 0;
 }
 
+static int leap(int a, int b) { return b - a > 5 || a - b > 5; }   /* too wide for a variation to add to its line */
+
 static int split(comp_t *c, comp_line_t *s, int fast)   /* a long note becomes itself and a neighbour */
 {
     const raga_t *g = G(c);
@@ -1675,7 +1677,7 @@ static int split(comp_t *c, comp_line_t *s, int fast)   /* a long note becomes i
         }
         for (q = V(c) ? 4 : 0; q < 4 && nb == RAGA_NONE; q++) {
             int t = s->L[i] + (f ? -OFF[q] : OFF[q]);
-            if (t != s->L[i + 1] && (i == 0 || t != s->L[i - 1]) && t >= lo && t <= hi)
+            if (t != s->L[i + 1] && (i == 0 || t != s->L[i - 1]) && t >= lo && t <= hi && !leap(t, s->L[i + 1]))
                 nb = t;
         }
         if (nb == RAGA_NONE)
@@ -1712,7 +1714,7 @@ static void vary(comp_t *c, comp_line_t *s)       /* no room for more swaras: an
                 return;
             continue;
         }
-        if (t == s->L[i - 1] || t == s->L[i + 1] || t < lo || t > hi)
+        if (t == s->L[i - 1] || t == s->L[i + 1] || t < lo || t > hi || leap(s->L[i - 1], t) || leap(t, s->L[i + 1]))
             continue;
         s->L[i] = (int8_t)t;
         if (!trill_at(s->L, s->n, i))             /* (no new trill: else try another) */
@@ -1814,7 +1816,7 @@ static int own_turns(comp_t *c, own_t *o, int lo, int hi)
     int8_t u[16], w[OWN_MAX];
     int nu = 0, i, k, j, oc, len, seen = 0, line = c->user.n >= 3 && c->user_raga == c->cfg.raga;
     const int8_t *from = line ? c->user.L : c->idea;   /* (a concert: else the idea its alapana grew) */
-    int nf = line ? c->user.n : c->form ? c->nidea : 0;
+    int nf = line ? c->user.n : c->form && !(c->form == CF_MAIN && c->cfg.raga != c->ask.raga) ? c->nidea : 0;   /* (the idea is the main raga's) */
     for (i = 0; i < RAGA_NPRAY; i++)
         o->n[i] = 0;
     if (nf < 3)
@@ -2231,7 +2233,9 @@ static void swara_round(comp_t *c, int r)
     uint32_t t;
     own_t own;
     int mine;
-    if (pal)
+    if (c->bare)
+        ;
+    else if (pal)
         sing_pl(c, &c->theme, r < 2 ? c->pl_open : C, 1, 1, PT_THEME);
     else
         sing(c, &c->theme, r < 2 ? half : C, PT_THEME);
@@ -2773,6 +2777,132 @@ static int make_niraval(comp_t *c, int k)   /* 1: a third or more of the swaras 
     return bkey == 3;
 }
 
+/* the ragamalika swaras (docs/RAGAMALIKA_RESEARCH.md): the ragas joined twice or more in the fifty pallavis found, whose
+ * phrases are set by hand, those joined most named twice; the last one from those that ended them, by how often */
+static const uint8_t RGM_MID[] = {3, 3, 20, 20, 22, 22, 24, 24, 32, 32, 35, 35,   /* Hindolam, Sahana, Hamsanandi, Valaji, Ranjani, Kanada, */
+    0, 1, 12, 15, 25, 27, 30, 31, 33, 34, 37, 38, 40, 41, 43, 73, 76, 83, 87, 96, 117};   /* Hamsadhwani, Mohanam, Mayamalavagowla,
+    * Shanmukhapriya, Dhanyasi, Vasantha, Nalinakanthi, Kalyanavasantham, Kuntalavarali, Bowli, Madhuvanti, Bageshri, Atana, Bahudari,
+    * Bilahari, Mohanakalyani, Nattaikurinji, Sama, Simhendramadhyamam, Varali, Hamir Kalyani */
+static const uint8_t RGM_LAST[] = {113, 113, 113, 21, 21, 28, 93, 114};   /* Behag, Sivaranjani, Malayamarutham, Surutti, Brindavana Saranga */
+static int semis(const raga_t *g, int L) { return 12 * raga_octave(g, L) + g->sthana[raga_note(g, L)]; }
+
+/* the pallavi's line in another raga: its rhythm, eduppu and arudi, by the walk that raga has nearest the line's own pitches
+ * (the arudi a nyasa, the last swara one that moves on to the first) */
+static int line_in(comp_t *c, const raga_t *from, const comp_line_t *ln, comp_line_t *out)
+{
+    int16_t cost[2][4 * RAGA_MAXN + 1];           /* (this swara's and the one before's) */
+    static int8_t back[COMP_LINE][4 * RAGA_MAXN + 1] SCORE_POOL;
+    const raga_t *g = G(c);
+    int lo = lowest(g), hi = highest(g), N = ln->n, W = hi - lo + 1, x0, i, a, b, best = 32000, tries;
+    for (tries = 0; tries < 12 && best == 32000; tries++)   /* (an a b a b in the nearest: a little off it) */
+        for (x0 = lo; x0 <= hi; x0++) {
+            int8_t w[COMP_LINE];
+            int end = -1, d0 = semis(g, x0) - semis(from, ln->L[0]);
+            if (d0 > 4 || d0 < -4)
+                continue;
+            for (i = 0; i < N; i++)
+                for (b = 0; b < W; b++) {
+                    int d = semis(g, lo + b) - semis(from, ln->L[i]), m = 32000;
+                    cost[i & 1][b] = 32000;
+                    if (i ? (i == c->pl_ar && !raga_is_nyasa(g, lo + b)) : lo + b != x0)
+                        continue;
+                    for (a = 0; i && a < W; a++)
+                        if (cost[~i & 1][a] < m && pl_move(c, lo + a, lo + b))
+                            m = cost[~i & 1][a], back[i][b] = (int8_t)a;
+                    if (i && m == 32000)
+                        continue;
+                    m = (i ? m : 0) + (d < 0 ? -d : d) * (ln->d[i] / PULSE + (i == c->pl_ar)) + (tries ? rint_(c, 0, 2 * tries) : 0);
+                    cost[i & 1][b] = (int16_t)(m > 31000 ? 31000 : m);
+                }
+            for (b = 0; b < W; b++)
+                if (cost[~N & 1][b] < best && pl_move(c, lo + b, x0) && (end < 0 || cost[~N & 1][b] < cost[~N & 1][end]))
+                    end = b;
+            if (end < 0)
+                continue;
+            for (a = end, i = N - 1; i >= 0; a = back[i][a], i--)
+                w[i] = (int8_t)(lo + a);
+            if (pl_trill(w, N, w, N))
+                continue;
+            best = cost[~N & 1][end];
+            *out = *ln;
+            for (i = 0; i < N; i++)
+                out->L[i] = w[i];
+        }
+    return best < 32000;
+}
+
+static void rgm_choose(comp_t *c)         /* three, each unlike its neighbours, none in this concert */
+{
+    int k, need, i, j;
+    c->rgm[0] = (uint8_t)c->cfg.raga;
+    c->sang = c->theme;
+    for (k = 1; k <= COMP_RGM; k++) {
+        const uint8_t *from = k < COMP_RGM ? RGM_MID : RGM_LAST;
+        int n = k < COMP_RGM ? (int)sizeof RGM_MID : (int)sizeof RGM_LAST, done = 0;
+        for (need = 4; !done; need--) {   /* (four apart, as most neighbours in the concerts found; else three...) */
+            uint8_t cand[sizeof RGM_MID];
+            int nc = 0;
+            for (i = 0; i < n; i++) {
+                int r = from[i], ok = comp_unlike(c->rgm[k - 1], r) >= need;
+                for (j = 0; j < c->nset && need > 1; j++)
+                    ok &= c->set[j].raga != r;
+                for (j = 0; j < k; j++)
+                    ok &= c->rgm[j] != r;
+                if (k == COMP_RGM - 1) {  /* (and a last one is left that is unlike it) */
+                    int left = 0;
+                    for (j = 0; j < (int)sizeof RGM_LAST; j++)
+                        left |= RGM_LAST[j] != r && RGM_LAST[j] != c->rgm[0] && RGM_LAST[j] != c->rgm[1] && comp_unlike(r, RGM_LAST[j]) >= (need > 3 ? 3 : need);
+                    ok &= left;
+                }
+                if (ok)
+                    cand[nc++] = (uint8_t)r;
+            }
+            while (nc && !done) {         /* of these, one whose line can be sung */
+                int at = rint_(c, 0, nc - 1);
+                c->cfg.raga = c->rgm[k] = cand[at];
+                done = line_in(c, raga_get(c->rgm[0]), &c->sang, &c->nir[k - 1]);
+                cand[at] = cand[--nc];
+            }
+        }
+    }
+    c->cfg.raga = c->rgm[0];
+}
+
+static void raga_to(comp_t *c, int k)     /* from here in the ragamalika's raga k (0: the main one), the line in it */
+{
+    comp_ev_t e = {0};
+    const raga_t *was = G(c);
+    int s = semis(was, c->nbn ? c->nb[c->nbn - 1].L : c->theme.L[c->theme.n - 1]);
+    c->cfg.raga = c->rgm[k];
+    c->theme = k ? c->nir[k - 1] : c->sang;
+    e.at = c->t_at, e.dur = 1, e.kind = EV_RAGA, e.stage = (uint8_t)c->ist, e.part = PT_SWARA, e.section = (uint8_t)c->item;
+    e.L = (int8_t)clampi(raga_snap(G(c), s), lowest(G(c)), highest(G(c)));   /* (where the voice is: the swaras go on from there) */
+    e.vel = c->rgm[k], e.prev = e.next = RAGA_NONE, e.piece = c->piece;
+    nb_add(c, &e);
+}
+
+static void item(comp_t *c, int k, int arg, int stage);
+static void ragamalika(comp_t *c, int stage)   /* in each: swaras straight off, the violin's on the line, a longer round, its answer,
+                                                * the line; then back through them, a round each, to the main raga */
+{
+    int k, brief = cyc(c) < 8 * TALA_TPA ? 4 : 2, more = cyc(c) > 12 * TALA_TPA ? 2 : 4;   /* (a cycle, then two; in the
+                                                   * short talas two and two, in the longest one and one) */
+    for (k = 1; k <= COMP_RGM; k++) {
+        item(c, IT_RAGA, k > 1 ? k : COMP_RGM + 1, stage);
+        item(c, IT_BARE, brief, stage);
+        if (c->acc)
+            item(c, IT_SWARA, brief | COMP_IT_VIOLIN, stage);
+        item(c, IT_SWARA, more, stage);
+        if (c->acc)
+            item(c, IT_SWARA, more | COMP_IT_VIOLIN, stage);
+        item(c, IT_THEME, 0, stage);
+    }
+    for (k = COMP_RGM - 1; k >= 0; k--) {
+        item(c, IT_RAGA, k, stage);
+        item(c, IT_BARE, brief, stage);
+    }
+}
+
 /* the main piece's niraval (a concert): the kriti's line, its arudi the rest where its first cycle ends; how many good
  * statements there are, 0: none (the line has no such rest, or the raga no other walks of its rhythm) */
 static int kriti_niraval(comp_t *c)
@@ -2829,39 +2959,40 @@ static int pl_accents(comp_t *c, stroke_t *s, int m, uint32_t at, uint32_t endc)
     return m;
 }
 
-/* the varnam's cycle: the score's row as written, 32 quarters of an akshara (repertoire.h) */
-static const piece_t *varnam_of(int raga)
+/* the varnam's cycle: the score's row as written (repertoire.h). A raga has at most one varnam in a tala. */
+static const piece_t *varnam_of(int raga, int tala)
 {
     int i;
     for (i = 0; i < PIECES; i++)
-        if (pieces[i].id == raga && pieces[i].varnam)
+        if (pieces[i].id == raga && pieces[i].varnam && pieces[i].tala == tala)
             return &pieces[i];
     return 0;
 }
+static const char *varnam_score(const comp_t *c, int row) { return varnam_of(c->cfg.raga, c->cfg.tala)->rows[row].score; }
 static void varnam_row(comp_t *c, const char *s, int fast)   /* fast: the second speed, a row in half a cycle */
 {
     comp_line_t w;
-    int i, n0 = c->nbn, at = 0;
+    verse_line_t v;
+    int i, n0 = c->nbn, all = verse_line(s, &v), num = fast ? 3 : 6;   /* (half ticks in two eighths) */
     uint32_t t0 = c->t_at;
-    w.n = 0;
-    for (i = 0; i < 32; i++)
-        if (s[i] == ',' && w.n)
-            w.d[w.n - 1] += TALA_TPA / 4;
-        else if (s[i] != ',')
-            w.L[w.n] = (int8_t)verse_note(s[i]), w.d[w.n++] = TALA_TPA / 4;
+    for (i = w.n = 0; i < v.n; i++)               /* (in the second speed the swaras between, already twice as fast, are
+                                                   * left out: too quick to sing) */
+        if (!fast || !(v.at[i] & 1))
+            v.l[w.n] = v.l[i], v.at[w.n++] = v.at[i];
+    v.at[w.n] = (uint8_t)all;
+    for (i = 0; i < w.n; i++)
+        w.L[i] = v.l[i], w.d[i] = (uint8_t)(v.at[i + 1] * 3 / 2 - v.at[i] * 3 / 2);
+    c->t_at += v.at[0] * 3u / 2;                  /* (a rest at the start) */
     sing(c, &w, 0x7FFF, PT_THEME);
-    for (i = n0; fast && i < c->nbn; i++) {       /* every time halved, to half a tick */
-        int d = w.d[i - n0];
+    for (i = n0; i < c->nbn; i++) {               /* every time to half a tick */
+        int at = v.at[i - n0] * num / 2, d = v.at[i - n0 + 1] * num / 2 - at;
         c->nb[i].at = t0 + (uint32_t)(at / 2);
         c->nb[i].dur = (uint16_t)(d / 2);
-        c->nb[i].half = (uint8_t)((at & 1) | (d & 1) << 1);
-        at += d;
-    }
-    if (fast)
-        c->t_at = t0 + (uint32_t)(at / 2);
-    for (i = n0; i < c->nbn; i++)
+        c->nb[i].half = (uint8_t)((at & 1) | (d & 1) << 1 | (fast ? 4 : 0));
         if (piece_anya(c->cfg.raga, c->nb[i].prev, c->nb[i].L, c->nb[i].next))
             c->nb[i].anya = RAGA_AS;
+    }
+    c->t_at = t0 + (uint32_t)(all * num / 4);
 }
 
 static void build_item(comp_t *c)
@@ -2960,12 +3091,23 @@ static void build_item(comp_t *c)
         break;
     case IT_VARNAM:
         c->dens = 1;
-        varnam_row(c, varnam_of(c->cfg.raga)->rows[a].score, 0);
+        varnam_row(c, varnam_score(c, a), 0);
         break;
     case IT_VFAST:                                /* the second speed: two rows in the cycle */
         c->dens = 2;
-        varnam_row(c, varnam_of(c->cfg.raga)->rows[a].score, 1);
-        varnam_row(c, varnam_of(c->cfg.raga)->rows[a + 1].score, 1);
+        varnam_row(c, varnam_score(c, a), 1);
+        varnam_row(c, varnam_score(c, a + 1), 1);
+        break;
+    case IT_RAGA:
+        if (a > COMP_RGM)                         /* (setting out) */
+            rgm_choose(c), a = 1;
+        raga_to(c, a);
+        break;
+    case IT_BARE:
+        c->dens = a < 4 ? 1 : 2;
+        c->bare = 1;
+        swara_round(c, a);
+        c->bare = 0;
         break;
     default:                                      /* IT_CLOSE: Sa, held to the next samam; the mridangam's last stroke */
         c->close_at = c->t_at - (uint32_t)c->eduppu;
@@ -3028,6 +3170,8 @@ static void begin_tala(comp_t *c, int stage)
             item(c, IT_TRIK, 3, stage);
         for (k = 0; k < 6; k++) {
             if (k == 5 && c->form) {              /* (a concert's: the koraippu, then the crowning korvai) */
+                if (c->ask.stage == CS_CONCERT_RGM)
+                    ragamalika(c, stage);
                 item(c, IT_THEME, 0, stage);
                 koraippu_items(c, stage);
             }
@@ -3044,12 +3188,14 @@ static void begin_tala(comp_t *c, int stage)
     if (c->form == CF_VARNAM) {                   /* as sung: pallavi and anupallavi twice, the muktayi; all that again in
                                                    * the second speed; the pallavi; the charanam twice, then after each of
                                                    * its swaras (rows of one name; the first half's are in pairs) */
-        const piece_t *v = varnam_of(c->cfg.raga);
+        const piece_t *v = varnam_of(c->cfg.raga, c->cfg.tala);
         int r = 0, e, ch = 0;
         c->t_at -= (uint32_t)c->eduppu, c->eduppu = 0;
         for (; r < v->n; r = e) {
             const char *s = v->rows[r].section;
-            int twice = s[0] == 'P' || s[0] == 'A' || (s[0] == 'C' && s[2] == 'A'), t;   /* (CHARANAM, not CHITTAI) */
+            int full = v->tala != TALA_ADI;       /* (these are written out: after the muktayi the pallavi's return, the
+                                                   * charanam after each of its swaras, as the swaras lead into it) */
+            int twice = s[0] == 'P' ? !full || !r : s[0] == 'A' || (s[0] == 'C' && s[2] == 'A' && !full), t;   /* (CHARANAM, not CHITTAI) */
             for (e = r; e < v->n && v->rows[e].section[0] == s[0] && v->rows[e].section[2] == s[2] && verse_no(v->rows[e].section) == verse_no(s); e++)
                 ;
             for (t = 0; t < 1 + twice; t++)
@@ -3060,12 +3206,12 @@ static void begin_tala(comp_t *c, int stage)
                 for (i = 0; i < n; i += 2)
                     item(c, IT_VFAST, c->iarg[i], stage);
             }
-            if (s[0] == 'M')
+            if (s[0] == 'M' && !full)
                 for (k = 0; k < v->n && v->rows[k].section[0] == 'P'; k++)
                     item(c, IT_VARNAM, k, stage);
             if (s[0] == 'C' && s[2] == 'A')
                 ch = r;
-            else if (ch)
+            else if (ch && !full)
                 item(c, IT_VARNAM, ch, stage);
         }
         item(c, IT_CLOSE, 0, stage);
@@ -3358,7 +3504,7 @@ static void begin(comp_t *c, int stage)
                                           * (median 0.60; measured in concert 0.61, IQR 0.52..0.70) */
 
 /* ------------------------------------------------------------------ the concert --- */
-/* The supporting items' ragas, by their place: all with phrases set by hand (docs/RAGA_BACKLOG.md lists the others). */
+/* The supporting items' ragas, by their place: all with phrases set by hand. */
 static const uint8_t BRISK[] = {0, 1, 19, 24, 27, 28, 39, 50, 67, 78, 88, 89, 90};   /* Hamsadhwani, Mohanam, Amritavarshini,
     * Valaji, Vasantha, Malayamarutham, Arabhi, Gambheeranattai, Lalitha, Pantuvarali, Sriranjani, Suddhadhanyasi, Suddhasaveri */
 static const uint8_t WEIGHTY[] = {3, 4, 5, 6, 7, 11, 12, 15, 16, 17, 44, 49, 52, 54, 61, 80, 87, 96};   /* Hindolam,
@@ -3389,13 +3535,71 @@ int comp_rtp(int raga)                    /* all but those a source names as uns
     return raga != RAGA_AHIRI && raga != RAGA_PUNNAGAVARALI;
 }
 
+static const uint8_t FEELS[RAGA_N] = {     /* [docs/FEELING.md] a bit for each feeling, FEEL_MORNING the lowest; 64, 128: a source names its feeling, its hour: tools/feelings.py */
+    198, 198, 99, 250, 243, 214, 98, 243, 233, 199, 198, 198, 203, 218, 75, 226, 226, 226, 225, 70, 227, 242, 243, 251, 197,
+    241, 211, 222, 205, 114, 70, 122, 242, 70, 225, 227, 134, 210, 210, 199, 198, 6, 201, 197, 235, 178, 215, 226, 197, 226,
+    71, 215, 210, 70, 214, 234, 133, 70, 34, 70, 6, 215, 70, 99, 50, 199, 197, 250, 114, 215, 201, 199, 241, 86, 70,
+    242, 211, 70, 250, 135, 242, 22, 169, 202, 74, 98, 210, 227, 199, 225, 197, 50, 6, 221, 34, 86, 226, 22, 34, 6,
+    242, 71, 227, 199, 234, 211, 106, 225, 226, 82, 99, 122, 122, 215, 241, 70, 99, 98, 210, 214, 78, 6, 134, 6, 98,
+    42, 35, 41, 33, 171, 34, 34, 199, 50, 227, 41, 6, 7, 34, 33, 98, 34, 97, 33, 33, 34, 106, 6, 34, 6,
+    209,
+};
+static const uint8_t AGAINST[FEEL_N] = {[FEEL_MORNING] = FEEL_EVENING, [FEEL_EVENING] = FEEL_MORNING, [FEEL_JOY] = FEEL_TENDER, [FEEL_TENDER] = FEEL_JOY};
+int comp_feel_known(int raga) { return FEELS[raga] >> 6; }
+int comp_feels(int feel, int raga) { return feel > 0 && feel < FEEL_N && FEELS[raga] >> (feel - 1) & 1; }
+static int feels_wrong(int feel, int raga) { return AGAINST[feel] && comp_feels(AGAINST[feel], raga) && !comp_feels(feel, raga); }
+void comp_feel(comp_t *c, int feel) { c->feel = (uint8_t)clampi(feel, 0, FEEL_N - 1); }
+int comp_feel_main(int feel, int raga, int rtp, uint32_t seed)      /* (the main loop's) none again until each has had its turn */
+{
+    static uint32_t led[(RAGA_N + 31) / 32];
+    uint8_t can[RAGA_N];
+    int i, n = 0, go;
+    for (go = 0; go < 2 && !n; go++)
+        for (i = 0; i < RAGA_N; i++) {
+            if (!comp_feels(feel, i)) continue;
+            if (go) led[i / 32] &= ~(1u << i % 32);
+            if (i != raga && i != RAGA_MADHYAMAVATI && !(rtp && !comp_rtp(i)) && !(led[i / 32] >> i % 32 & 1)) can[n++] = (uint8_t)i;
+        }
+    if (!n) return raga;
+    i = can[(seed * 2654435761u >> 16) % (uint32_t)n];
+    led[i / 32] |= 1u << i % 32;
+    return i;
+}
+static int in_(const uint8_t *l, int n, int r)
+{
+    while (n--) if (l[n] == r) return 1;
+    return 0;
+}
+static int feel_raga(comp_t *c, const uint8_t *from, int next)   /* one of the feeling's ragas for a supporting piece, -1: none fits */
+{
+    int i, k, nc = 0, least = 255;
+    uint8_t cand[RAGA_N];
+    for (i = 0; i < RAGA_N; i++) {
+        if (!comp_feels(c->feel, i) || i == c->ask.raga || i == RAGA_MADHYAMAVATI) continue;
+        if (from == BRISK && !in_(BRISK, sizeof BRISK, i)) continue;      /* (no quick piece but in those; no light one in a raga of */
+        if (from == LIGHTS && !in_(LIGHTS, sizeof LIGHTS, i) &&           /* weight, nor in a parent scale) */
+            (in_(WEIGHTY, sizeof WEIGHTY, i) || raga_get(i)->kind[0] == 'M')) continue;
+        for (k = 0; k < c->nset && c->set[k].raga != i; k++) {}
+        if (k < c->nset || comp_unlike(c->set[c->nset - 1].raga, i) < 3 || (next >= 0 && comp_unlike(next, i) < 3)) continue;
+        cand[nc++] = (uint8_t)i;
+    }
+    for (i = 0; i < nc; i++)
+        least = c->heard[cand[i]] < least ? c->heard[cand[i]] : least;
+    for (i = k = 0; i < nc; i++)
+        if (c->heard[cand[i]] == least)
+            cand[k++] = cand[i];
+    return k ? cand[rint_(c, 0, k - 1)] : -1;
+}
+
 static int pick_raga(comp_t *c, const uint8_t *from, int n, int next)   /* unlike the item before (and next, if any), not
                                                                          * in the concert yet, not the mangalam's */
 {
     int need, i, k, cand[32], nc;
+    if (c->feel && c->nset && (i = feel_raga(c, from, next)) >= 0)
+        return i;
     for (need = 8;; need--) {                     /* (8..5: nor in the concert before) */
         for (nc = 0, i = 0; i < n; i++) {
-            int r = from[i], ok = r != c->ask.raga && r != RAGA_MADHYAMAVATI;
+            int r = from[i], ok = r != c->ask.raga && r != RAGA_MADHYAMAVATI && !feels_wrong(c->feel, r);
             for (k = 0; k < c->nset; k++)
                 ok &= c->set[k].raga != r;
             for (k = 0; k < COMP_SET && need > 4; k++)
@@ -3438,7 +3642,8 @@ static void set_add(comp_t *c, int form, int raga, int tala, int pct)
 
 static void plan_concert(comp_t *c)
 {
-    int i, k, v[PIECES], nv = 0, last = c->vsung ? 1 << c->vlast : 0;
+    int i, k, v[PIECES], nv = 0, last;
+    uint64_t lastv = c->vsung ? 1ull << c->vlast : 0;
     for (i = 0; i < COMP_SET; i++)
         c->past[i] = c->set[i], c->set[i].form = CF_NONE;
     c->nset = 0;
@@ -3448,12 +3653,20 @@ static void plan_concert(comp_t *c)
         for (i = 0; i < PIECES; i++)
             if (pieces[i].varnam && !(c->vsung >> i & 1) && comp_unlike(pieces[i].id, c->ask.raga) >= 3)
                 v[nv++] = i;
+        for (i = 0; i < nv && lastv; i++)         /* (nor two in one raga in a row, while another is left) */
+            if (nv > 1 && pieces[v[i]].id == pieces[c->vlast].id)
+                v[i--] = v[--nv];
+        for (i = last = 0; c->feel && i < nv; i++)       /* (the feeling's own varnams first, then those not against it) */
+            last |= comp_feels(c->feel, pieces[v[i]].id);
+        for (i = 0; c->feel && i < nv; i++)
+            if (last ? !comp_feels(c->feel, pieces[v[i]].id) : feels_wrong(c->feel, pieces[v[i]].id))
+                v[i--] = v[--nv];
         if (!nv)
-            c->vsung &= last;                     /* (all sung: again, but not the last one) */
+            c->vsung &= lastv;                    /* (all sung: again, but not the last one) */
     }
     i = nv ? v[rint_(c, 0, nv - 1)] : 0;
     if (nv && chance(c, 75))
-        c->vsung |= 1u << i, c->vlast = (uint8_t)i, set_add(c, CF_VARNAM, pieces[i].id, TALA_ADI, 100);
+        c->vsung |= 1ull << i, c->vlast = (uint8_t)i, set_add(c, CF_VARNAM, pieces[i].id, pieces[i].tala, 100);
     else {
         if (!nv)
             c->vsung = 0;                         /* (only one suits this raga: every other concert) */
@@ -3527,7 +3740,7 @@ static void next_stage(comp_t *c)
         if (c->stage == CS_ALAPANA)
             begin(c, c->form == CF_MAIN ? CS_TANAM : CS_KRITI);
         else if (c->stage == CS_TANAM)
-            begin(c, c->ask.stage == CS_CONCERT_RTP && comp_rtp(c->cfg.raga) ? CS_PALLAVI : CS_KRITI);
+            begin(c, c->ask.stage >= CS_CONCERT_RTP && comp_rtp(c->cfg.raga) ? CS_PALLAVI : CS_KRITI);
         else
             concert_item(c, c->si + 1);
         return;
@@ -3581,6 +3794,23 @@ void comp_mangalam(comp_t *c)
     begin(c, CS_KRITI);
 }
 
+void comp_evening(const comp_t *c, comp_evening_t *e)
+{
+    e->vsung = c->vsung, e->vlast = c->vlast;
+    for (int i = 0; i < RAGA_N; i++) e->heard[i] = c->heard[i];
+    for (int i = 0; i < COMP_SET; i++) e->set[i] = c->set[i];
+}
+
+void comp_fresh(comp_t *c, const comp_evening_t *e)
+{
+    uint8_t *b = (uint8_t *)c;
+    for (unsigned i = 0; i < sizeof *c; i++) b[i] = 0;
+    c->vsung = e->vsung, c->vlast = e->vlast;
+    for (int i = 0; i < RAGA_N; i++) c->heard[i] = e->heard[i];
+    for (int i = 0; i < COMP_SET; i++) c->set[i] = e->set[i];
+    comp_init(c, 1);                      /* (never without its random numbers: pick_tala would draw one tala for ever) */
+}
+
 void comp_init(comp_t *c, uint32_t seed)
 {
     comp_cfg_t d = {CS_AUTO, 4, 0, 70, 50};
@@ -3592,7 +3822,7 @@ void comp_init(comp_t *c, uint32_t seed)
     c->user_on = 0;
     c->form = CF_NONE;
     c->qh = c->qn = 0;
-    c->qmax = c->acc = c->temple = c->duo = c->morsing = c->muted = c->fluid = c->sung = c->mangalam = c->done = 0;
+    c->qmax = c->acc = c->temple = c->duo = c->morsing = c->muted = c->fluid = c->sung = c->mangalam = c->done = c->bare = 0;
     c->vrng = seed * 0x9E3779B1u ^ 0xA5C0FFEEu;
     if (!c->vrng)
         c->vrng = 1;
@@ -3603,7 +3833,7 @@ void comp_init(comp_t *c, uint32_t seed)
 }
 
 void comp_voice(comp_t *c, int voice) { c->sung = vx_singer(voice); c->fluid = voice == VX_FLUTE || voice == VX_VIOLIN || vx_singer(voice) || voice == VX_SAX || voice == VX_CHITRAVINA ||
-    voice == VX_ELECTRIC || voice == VX_VIOLA || voice == VX_SLIDE || voice == VX_FUSION; }
+    voice == VX_ELECTRIC || voice == VX_VIOLA || voice == VX_SLIDE || voice == VX_FUSION || voice == VX_SYNTH; }
 
 void comp_accompany(comp_t *c, int on)   /* (the violin, or the second nadaswaram, joins or leaves: no new piece) */
 {
@@ -3621,7 +3851,7 @@ int comp_config(comp_t *c, const comp_cfg_t *in)
 {
     comp_cfg_t n;
     int restart;
-    n.stage = clampi(in->stage, 0, CS_CONCERT_RTP);
+    n.stage = clampi(in->stage, 0, CS_CONCERT_RGM);
     n.raga = clampi(in->raga, 0, RAGA_N - 1);
     n.tala = clampi(in->tala, 0, TALA_N - 1);
     n.kalam = clampi(in->kalam, 40, 120);
@@ -3646,7 +3876,7 @@ int comp_config(comp_t *c, const comp_cfg_t *in)
     }
     if (n.stage >= CS_CONCERT) {
         int i = 0, on = c->form != CF_NONE, last = c->vlast;
-        uint32_t sung = c->vsung;
+        uint64_t sung = c->vsung;
         c->cfg = c->ask = n;
         c->qh = c->qn = 0;
         c->en = 0, c->vturn = 0, c->ech_end = 0;

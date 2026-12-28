@@ -14,30 +14,56 @@ static void echo_hint(const raga_t *g,int l)
     for (int j=1;j<7;j++) if (j!=3)
         cv_rect(59+16*j,47,9,11,ink);
 }
+/* A cycle in another tala: five beats a line, a bar at the end of each anga; two small letters share a
+ * place where they are sung twice as fast. */
+static void verse_cells(const piece_t *p,const verse_t *v,const raga_t *g,int pos,int reply)
+{
+    const tala_t *t=tala_get(p->tala);
+    int cells=4*t->aksharas,lines=(cells+19)/20,h=lines>2?15:23,anga=0,end=4*t->anga[0],k=0;
+    verse_line_t line;
+    verse_line(v->score,&line);
+    for (int j=0;j<cells;j++) {
+        int x=4+j%20*11,y=j/20*h;
+        if (j==pos) cv_rect(x,y,11,h,reply?mint:gold);
+        if (k>=line.n || line.at[k]>=2*j+2) ui_text(x+5,y+1,&FONT_XS,",",ink,1);
+        for (;k<line.n && line.at[k]<2*j+2;k++) {
+            char label[]={raga_swara_name(g,line.l[k])[0],0};
+            int two=line.at[k+1]-line.at[k]==1 || line.at[k]%2, u=x+(two?2+line.at[k]%2*6:5);
+            ui_text(u,y+1,&FONT_XS,label,ink,1);
+            if (line.l[k]<0 || line.l[k]>=g->n) cv_rect(u-1,y+(line.l[k]<0?h-2:0),3,2,ink);
+        }
+        if (j+1==end) {
+            cv_rect(x+11,y+1,1,h-2,bronze);
+            if (j+1==cells) cv_rect(x+13,y+1,1,h-2,bronze);
+            else end+=4*t->anga[++anga];
+        }
+    }
+}
 static void verse_draw(void)
 {
     const piece_t *p=&pieces[studio.set];
     const raga_t *g=raga_get(p->id);
     int row=study_limit(cm_school_line(),0,p->n-1);
     const verse_t *v=&p->rows[row];
-    int div=verse_div(v),length=8*div,step=cm_lesson_step();
-    int pos=step%length,beat=pos/div,reply=step>=length,half=length/2;
+    int div=verse_div(p,v),beats=verse_beats(p),length=beats*div,step=cm_lesson_step()/(verse_quick(v)?2:1);
+    int pos=step%length,beat=pos/div,reply=step>=length,half=length/2,adi=p->tala==TALA_ADI;
     char b[16];
     cv_begin(240,157,ink);
-    classroom(reply,gesture_beat(TALA_ADI,1,beat),cm_school_phase(),0,beat+1);
+    classroom(reply,gesture_beat(p->tala,1,beat),cm_school_phase(),0,beat+1);
     cv_rect(0,0,240,24,plum);
     raga_number(p->id,21,4,mint);
     guide_line(1,courses[studio.mode],silk);
     ui_text(213,4,&FONT_XS,studio.offset?"2X":"1X",gold,1);
-    ui_text(120,105,&FONT_XS,"ADI",ivory,1);
-    ui_text(120,123,&FONT_XS,v->section,gold,1);
+    ui_text(120,105,&FONT_XS,tala_get(p->tala)->name,ivory,1);
+    on_mat(120,123,v->section,gold);
     cv_rect(0,140,240,17,ink);
     ui_text(60,141,&FONT_XS,p->name,silk,1);
     ui_text(176,141,&FONT_XS,g->name,mint,1);
     cv_blit(0,0);
     cv_begin(240,83,ink);
     cv_rect(0,0,240,46,ivory);
-    for (int j=0;j<length;j++) {
+    if (!adi) verse_cells(p,v,g,pos,reply);
+    for (int j=0;adi && j<length;j++) {
         int w=220/half,x=4+(j%half)*230/half,y=(j/half)*23;
         int held=v->score[j]==',',l=held?0:verse_note(v->score[j]);
         char label[]={held?',':raga_swara_name(g,l)[0],0};
@@ -91,7 +117,7 @@ static void lakshana_draw(const raga_t *g)
     } else if (pg==2) {
         for (int i=0;i<g->n;i++) {
             scat(scat(scat(a,raga_swara_name(g,i))," "),gamaka_word[g->gamaka[i]]);
-            ui_text(2+80*(i%3),26+11*(i/3),&FONT_XS,a,g->gamaka[i]?mint:ivory,0);
+            ui_text(8+118*(i%2),24+10*(i/2),&FONT_XS,a,g->gamaka[i]?mint:ivory,0);
         }
     } else {
         ui_text(4,28,&FONT_XS,"PHRASE",gold,0);
@@ -186,11 +212,12 @@ static void coach_draw(void)
     if (curve) {
         cv_rect(70,102,100,18,ink);
         ui_text(120,103,&FONT_XS,studio.row==1?"SING BACK":studio.row?"LOOP":"COMPARE",gold,1);
+        cv_rect(74,124,92,14,ink);
         ui_text(108,124,&FONT_XS,"K2 DEPTH",silk,1);
         ui_text(149,124,&FONT_XS,pr_number(b,studio.offset),mint,1);
     } else if (m!=RHYTHM && !kv) {
         voice_label(voice,sizeof voice,0);
-        ui_text(120,123,&FONT_XS,voice,ivory,1);
+        on_mat(120,123,voice,ivory);
     }
     if ((r>0 && m!=RHYTHM) || done) {
         for (int j=0;j<5;j++) flower(94+j*13,103+(j-2)*(j-2),gold);

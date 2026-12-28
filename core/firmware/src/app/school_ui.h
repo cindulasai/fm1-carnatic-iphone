@@ -141,6 +141,7 @@ static void study_draw(void)
     char voice[24];
     voice_label(voice,sizeof voice,0);
     if (text_w(&FONT_XS,voice)>58) voice_label(voice,sizeof voice,1);
+    for (int n=0;text_w(&FONT_XS,voice)>66;voice[n]=0) { for (n=0;voice[n];) n++; n--; }     /* (JALATHARANGAM: its beginning) */
     ui_text(200,86,&FONT_XS,voice,mint,1);
     ui_text(142,73,&FONT_XS,"K3 LINE",sandal,1);
     ui_text(142,86,&FONT_B,study.flow?"AUTO":"LOOP",mint,1);

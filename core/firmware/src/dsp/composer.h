@@ -33,15 +33,19 @@
 #include "raga.h"
 #include "tala.h"
 
-enum { CS_AUTO, CS_ALAPANA, CS_TANAM, CS_KRITI, CS_SWARAM, CS_PALLAVI, CS_N, CS_CONCERT = CS_N, CS_CONCERT_RTP };   /* the stage knob (cm.h ST_*,
+enum { CS_AUTO, CS_ALAPANA, CS_TANAM, CS_KRITI, CS_SWARAM, CS_PALLAVI, CS_N, CS_CONCERT = CS_N, CS_CONCERT_RTP, CS_CONCERT_RGM };   /* the stage knob (cm.h ST_*,
     * same order); the first CS_N stay in one raga */
-enum { EV_NOTE, EV_STROKE, EV_END, EV_ITEM, EV_TALA };   /* EV_ITEM: the concert's next item (its raga in vel, its tala in depth, its
+enum { EV_NOTE, EV_STROKE, EV_END, EV_ITEM, EV_TALA, EV_RAGA };   /* EV_ITEM: the concert's next item (its raga in vel, its tala in depth, its
     * kalam's percent of the knob's in stroke, its CF_* in part, its number in section; accent: the player's line in it) */
 /* The concert (CS_CONCERT; docs/CONCERT.md): a varnam as composed, a brisk kriti, a slower one after an alapana, the main
  * piece in the knobs' raga and tala (Auto's arc), two light ones, the mangalam. Each in its own raga and tala, unlike the
  * one before; the supporting ragas are those whose phrases are set by hand */
 /* CS_CONCERT_RTP: the same concert, its main piece a ragam-tanam-pallavi (docs/RTP_RESEARCH.md): after the tanam the pallavi
  * in place of the kriti, in every raga comp_rtp allows */
+/* CS_CONCERT_RGM: the same, with ragamalika swaras (docs/RAGAMALIKA_RESEARCH.md): after the main raga's swaras three others,
+ * each its swaras first, then the line in it; back through them in reverse; the koraippu and korvai in the main raga again.
+ * EV_RAGA: from here the notes are in the raga in vel (the drone stays) */
+#define COMP_RGM 3
 enum { CF_NONE, CF_VARNAM, CF_BRISK, CF_SLOW, CF_MAIN, CF_LIGHT, CF_MANGALAM, CF_N };
 typedef struct { uint8_t raga, tala, form, pct; } comp_item_t;
 #define COMP_SET 8
@@ -90,16 +94,16 @@ typedef struct {
     uint8_t acc;                          /* 1: the accompanying violin's note (cfg.acc; the player starts it 50 ms
                                            * after its tick: docs/VIOLIN_RESEARCH.md; comp_accompany); 0: the lead's */
     uint8_t half;                         /* a varnam's second speed, finer than a tick: 1 it starts half a tick after
-                                           * `at`, 2 it lasts half a tick more than `dur`; else 0 */
+                                           * `at`, 2 it lasts half a tick more than `dur`; 4 it is of that speed; else 0 */
 } comp_ev_t;
 
-#define COMP_Q 256
+#define COMP_Q 448                        /* a varnam's cycle in Ata, second speed: 112 swaras, the violin's too, the strokes */
 #define COMP_IT_VIOLIN 0x40                 /* an item's arg (iarg): the violin's turn (v8); a note's section is its item */
 #define COMP_ECH 64                       /* the violin's echoes waiting, at most */
 #define COMP_PLAN 12
 #define COMP_LINE 96
 #define COMP_NB 320
-#define COMP_ITEMS 48
+#define COMP_ITEMS 64
 #define COMP_USED 24                      /* ideas an alapana remembers */
 #define COMP_UN 48                        /* the mridangam's strokes with the lead's korvai, at most */
 typedef struct { int8_t L[COMP_LINE]; uint8_t d[COMP_LINE]; int n; } comp_line_t;   /* a tala line: notes, ticks */
@@ -139,8 +143,9 @@ typedef struct {
     int user_keep, user_sung;             /* pieces the line is kept for (0: until let go); sung so far */
     comp_cfg_t ask;                       /* the concert: the knobs (cfg: what sounds) */
     comp_item_t set[COMP_SET], past[COMP_SET];   /* past: the concert before's, so the next is another */
-    uint32_t vsung;                       /* the varnams sung, a bit each, and the last of them */
+    uint64_t vsung;                       /* the varnams sung, a bit each, and the last of them */
     uint8_t vlast;
+    uint8_t feel;                         /* FEEL_*: the next concert's */
     uint8_t sang_own;                     /* the sangatis carry a turn of the idea */
     uint8_t heard[RAGA_N];                /* how often each raga has been in a concert: the least heard come first */
     /* a concert's growing ideas: the alapana's idea now (its swaras, its lengths, the ways it has been sung), and the
@@ -166,10 +171,22 @@ typedef struct {
     comp_line_t nir[3];                   /* the pallavi: its niravals (pl_nn of them: 3, or fewer where the raga's
                                            * walks allow no more unlike the others) */
     int anya_n;                           /* the alapana's anya phrases so far (at most 2) */
+    uint8_t rgm[COMP_RGM + 1];            /* the ragamalika: the main raga, then the others (their lines in nir, the main one's
+                                           * in sang: both are done with by then) */
+    uint8_t bare;                         /* a swara round straight off, the line not sung before it */
     int pl_ar, pl_open, pl_last, pl_nn;          /* its arudi's index in the line; ticks to the arudi's end; the statement
                                            * before's last swara (making the niravals) */
 } comp_t;
 
+/* What one piece leaves to the next: the varnams sung, how often each raga was heard, the last concert's items. All else
+ * is the piece's own: comp_fresh leaves only that, so that a song (song.h) can begin as it began. */
+typedef struct {
+    uint64_t vsung;
+    uint8_t vlast, heard[RAGA_N];
+    comp_item_t set[COMP_SET];
+} comp_evening_t;
+void comp_evening(const comp_t *c, comp_evening_t *e);
+void comp_fresh(comp_t *c, const comp_evening_t *e);
 void comp_init(comp_t *c, uint32_t seed);          /* Auto, Kharaharapriya, Adi, kalam 70, gamaka 50 */
 int comp_config(comp_t *c, const comp_cfg_t *cfg);  /* clamped; a new stage or raga (or a new tala in tala) starts
                                                        that stage afresh: returns 1 then */
@@ -183,6 +200,12 @@ void comp_accompany(comp_t *c, int on);   /* 1: the accompanying violin's notes 
 void comp_voice(comp_t *c, int voice);   /* the lead (voices.h VX_*): the flute's and the violin's alapana phrased as
                                            * theirs (v12): short holds, the breath or the bow parting notes */
 void comp_next(comp_t *c, comp_ev_t *ev);           /* the next event, in time order (never fails) */
+/* A concert's feeling or time of day (docs/FEELING.md): its ragas are those the sources give for it, as far as they go. */
+enum { FEEL_ANY, FEEL_MORNING, FEEL_EVENING, FEEL_JOY, FEEL_PEACE, FEEL_LOVE, FEEL_TENDER, FEEL_N };
+void comp_feel(comp_t *c, int feel);      /* from the next concert planned on */
+int comp_feel_known(int raga);           /* a source names its feeling: 1, its hour: 2; else by likeness */
+int comp_feels(int feel, int raga);       /* 1: it is one of its ragas */
+int comp_feel_main(int feel, int raga, int rtp, uint32_t seed);   /* a main raga for it, not `raga` (rtp: one that a pallavi suits) */
 int comp_rtp(int raga);                    /* a ragam-tanam-pallavi suits it (docs/RTP_RESEARCH.md) */
 int comp_unlike(int a, int b);            /* how far apart two ragas sound, 0.. */
 void comp_mangalam(comp_t *c);   /* v13, the concert's close: after a breath, the line in Madhyamavati at kalam 60 at most,

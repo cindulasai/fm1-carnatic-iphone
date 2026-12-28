@@ -30,7 +30,7 @@ uint32_t fm1_flash_rev(void);
 /* The settings as one file, the same on every device: fm1_save writes FM1_SAVE bytes; fm1_load puts them back, before
  * fm1_boot. It takes any bytes at all: 0 when they are not such a file (then nothing changes). What is in the file is
  * checked again, object by object, by the firmware's own CRCs and limits as it loads. */
-#define FM1_SAVE_SIZE (4u + 14u * 4096u)
+#define FM1_SAVE_SIZE (4u + 56u * 4096u)
 void fm1_save(uint8_t out[FM1_SAVE_SIZE]);
 int fm1_load(const uint8_t *in, size_t len);
 

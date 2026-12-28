@@ -7,6 +7,8 @@ typedef struct {
 static family_state_t family;
 static struct { int style; float k[4]; } colour_bank[VX_NLEAD-VX_KEYS];
 
+static void synth_tone(int ch, const float k[4]);
+#define SY_OUT 1.0f                     /* as loud as the fusion keyboard, measured (tests/host/synth_test.c) */
 static void family_tone(int v, int ch, const float t[4])
 {
     static const float offset[][5][4] = {
@@ -19,6 +21,12 @@ static void family_tone(int v, int ch, const float t[4])
     };
     int j=v-VX_KEYS;
     float *k=colour_bank[j].k;
+    if (v==VX_SYNTH) {
+        colour_bank[j].style=ch;
+        for (int i=0;i<4;i++) k[i]=fm_clampf(t[i],-1,1);
+        synth_tone(ch,k);
+        return;
+    }
     colour_bank[j].style=ch;
     for (int i=0;i<4;i++) k[i]=knob_span(offset[v==VX_ELECTRIC ? VX_VIOLA-VX_KEYS : j][ch][i],t[i],1,-1,1);
     if (v==VX_VIOLA || v==VX_ELECTRIC) {
@@ -30,6 +38,7 @@ static void family_tone(int v, int ch, const float t[4])
 
 #include "bowls.h"
 #include "piano.h"
+#include "synth.h"
 
 static float advance(float *phase,float hz)
 {
@@ -45,6 +54,10 @@ static float family_sound(int v,float hz)
     family_state_t *s=&family;
     if (v==VX_JALA) return bowls_sound(hz,k);
     if (v==VX_KEYS) return piano_sound(hz,k);
+    if (v==VX_SYNTH) {
+        ld.env=fm_flush(ld.env+((ld.on ? 1.0f : 0.0f)-ld.env)*(ld.on ? .006f : .0011f));
+        return SY_OUT*ld.env*ld.vel*synth_sound(hz);
+    }
     if (v==VX_SLIDE) {
         float y=guitar(hz);
         s->body+=.21f*(y-s->body);

@@ -18,6 +18,7 @@ static void factory_practice(void)
 
 static int reset_do(int what)              /* 0: done */
 {
+    if (tape.on) { song_stop(); ui.page=PAGE_MAIN; }      /* (or its end would bring the old settings back) */
     int id=cm_get(CP_RAGA), rc;
     anchor_t f;
     if (what==RESET_SCORES) { scores_clear(); return record_store(); }
@@ -25,11 +26,15 @@ static int reset_do(int what)              /* 0: done */
     if (what==RESET_FACTORY) {
         cm_panic();
         ui.playing=ui.paused=0;
+        tape.rec=REC_NO, tape.row=0;
         id=first_raga();
         cm_set(CP_RAGA,id);
         cm_set(CP_STAGE,play_stage=cm_param(CP_STAGE)->def);
         singer_use(2), singer_use(0);
         fx_part=PART_LEAD;
+        rgm_on=1;
+        cm_feel(FEEL_ANY);
+        cm_band(BAND_RAGA);
         factory_practice();
     }
     if (what) {
@@ -52,7 +57,7 @@ static int reset_do(int what)              /* 0: done */
     cm_line_set(-1,0,0,0);
     rc=anchor_store(what?-1:id) || settings_store();
     if (what==RESET_FACTORY) {
-        rc|=practice_store() || record_store()!=0;
+        rc|=practice_store() || record_store()!=0 || plat_songs_clear()!=0;
         studio_init();
         forget_views();
         studio.page=4;                     /* (the page stays, to say it is done) */
@@ -85,9 +90,9 @@ static void reset_input(uint32_t down,int d)
 static void reset_draw(void)
 {
     static const char *const what[RESETS][2]={{"Its settings, sound and your notes","go back to the original."},
-        {"Every raga's settings, sound and notes.","Practice and scores stay."},
+        {"Every raga's settings, sound, notes.","Practice and scores stay."},
         {"Lesson scores and flowers go to 0.","Bookmarks, ragas and sounds stay."},
-        {"Everything saved is erased: ragas,","practice, scores and flowers."}};
+        {"Everything saved is erased: songs,","ragas, practice, scores, flowers."}};
     int p=studio.row, asked=studio.set;
     place(0,0,8,0,0);
     cv_begin(240,120,ink);

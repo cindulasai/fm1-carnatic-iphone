@@ -4,12 +4,14 @@
 static const char *const courses[]={"SHRUTI MATCH","SWARA EAR","ALANKARA","GEETHAM",
                                     "RAGA QUIZ","OCTAVES","KALPANASWARA","PROGRESS",
                                     "PHRASES","MISSING SWARA","GAMAKA","DAILY","SWARAJATI","VARNAM",
-                                    "LAKSHANA","COMPARE","ADAPTIVE GURU","KORVAI","GAMAKA CLASS","MANODHARMA","TALA MASTER","ABOUT","RESET","SARALI + JANTA"};
+                                    "LAKSHANA","COMPARE","ADAPTIVE GURU","KORVAI","GAMAKA CLASS","MANODHARMA","TALA MASTER","ABOUT","RESET","SARALI + JANTA","HELP & SECRETS"};
 #define ABOUT COURSE_COUNT                 /* the list's last entry, not a course: about_ui.h, studio.page 3 */
 #define RESET (COURSE_COUNT+1)             /* before it, not a course either: reset_ui.h, studio.page 4 */
-#define LESSONS (COURSE_COUNT+2)           /* the list's first entry: the lesson book */
+#define LESSONS (COURSE_COUNT+2)           /* the lesson book */
+#define HELP (COURSE_COUNT+3)              /* the list's first entry, a click left of the lesson book: help_ui.h, studio.page 6 */
 /* The list as it is shown. Course numbers, and with them the saved progress, keep their old order. */
 static const struct { const char *name; uint8_t n, at[7]; } groups[]={
+    {"HELP",1,{HELP}},
     {"FOUNDATIONS",7,{LESSONS,MATCH,OCTAVES,ALANKARA,CURVE,ORNAMENT,DAILY}},
     {"EAR",7,{ECHO,EAR,GAP,IDENTIFY,COMPARE,LAKSHANA,GURU}},
     {"RHYTHM",2,{RHYTHM,KORVAI}},
@@ -43,7 +45,7 @@ struct places {
     uint32_t sum;
 };
 static struct places places EN_POOL, places_kept EN_POOL;
-#define IN_SCHOOL 5                        /* studio_return: in the lesson book (1 to 4 are studio.page) */
+#define IN_SCHOOL 5                        /* studio_return: in the lesson book (1 to 4, and 6, are studio.page) */
 _Static_assert(sizeof record+sizeof places<=256,"the notes after them (plat_store_note)");
 static struct studio_state {
     int page,mode,set,row,id,flow,bpm,guess,target,choices[3],tune,offset,result,saved;
@@ -101,6 +103,8 @@ static void studio_leave(void)
 
 static void studio_new(void);
 static void about_turn(int);
+static void help_go(int);
+static void help_input(uint32_t,uint32_t);
 static int lesson_raga(void)               /* the lesson open has a raga of its own to turn; elsewhere SCL shows and turns the concert's */
 {
     int m=studio.mode;
@@ -265,7 +269,7 @@ static void places_open(int old)           /* what was read, into the lessons; o
         if (*bpm && (*bpm<40 || *bpm>140)) *bpm=60;
         overrides[m<COURSE_COUNT?CM_REC+m:CM_LFO]=*how&31;
     }
-    if (places.last>LESSONS) places.last=LESSONS;
+    if (places.last>HELP) places.last=LESSONS;
     if (places.last==PROGRESS || places.last>=COURSE_COUNT) places.back=places.back==IN_SCHOOL?IN_SCHOOL:0;
     singer_use(places.singer&3);
     studio.mode=places.last;
@@ -428,6 +432,9 @@ static int studio_input(uint32_t down,uint32_t keys)
             studio.page=3;
             studio.row=0;
             about_turn(0);
+        } else if (down&(1u<<B_PLAY) && studio.mode==HELP) {
+            studio.page=6;
+            help_go(0);
         } else if (down&(1u<<B_PLAY) && studio.mode==RESET) {
             studio.page=4;
             studio.row=studio.set=studio.saved=0;

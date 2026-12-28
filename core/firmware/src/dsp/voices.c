@@ -155,6 +155,7 @@ static float drone_control(int i);
 volatile practice_meter_t pr_meter;
 static practice_t link_settings;
 static int linked;
+static int levels_on;                    /* the levels have a place to glide from */
 void vx_link(const practice_t *p)
 {
     linked=p!=0;
@@ -273,6 +274,13 @@ static float bq_tick(bq_t *q, float x)
 #ifndef VN_JIT
 #define VN_JIT 0.3f
 #endif
+/* The lead violin's low notes (docs/FLUTE_VIOLIN.md): a string so low kept slipping several times a period, and the
+ * bridge hill stood too bright over it. Nothing from VN_LOW_TOP up, all of it at VN_LOW_FULL (C1's Sa) and below. */
+#define VN_LOW_TOP 205.0f
+#define VN_LOW_FULL 130.8f
+#define VN_LOW_A 0.3f         /* the string's loss there (VN_A at the top) */
+#define VN_LOW_HILL 0.7f      /* the bridge hill there, of its own */
+static float vn_low;          /* 0 .. 1, followed in about 12 ms */
 static float ld_mem[5][DL_LEN] VX_POOL;                 /* violin neck, bridge; (the guitar's second polarisation); spare */
 static float vn_mem[KS_LEN] VX_POOL;                    /* the veena's string */
 static ks_t vn;
@@ -671,6 +679,8 @@ void vx_backing(int ch, const float t[4], int level)
 
 static void violin_glide(const bw_t *b)
 {
+    float low = fm_clampf((VN_LOW_TOP - ld.hz) * (1.0f / (VN_LOW_TOP - VN_LOW_FULL)), 0.0f, 1.0f);
+    vn_low = ld.env < 1e-3f || fm_fabsf(low - vn_low) < 1e-4f ? low : vn_low + 0.06f * (low - vn_low);
     float attack = fm_maxf(0.0f, 1.0f - (float)b->n * (1.0f / 4400.0f));
     float phase = fm_minf(1.0f, (float)b->n * (1.0f / 26000.0f) * (1.0f + 8.0f * b->bt));
     /* Every 32 samples, about 12 ms to follow an edit. */
@@ -776,6 +786,7 @@ void vx_lead(int v)
         family = (family_state_t){0};
         bowls_reset();
         piano_reset();
+        synth_reset();
         solo = (solo_t){0};
         sax_reset();
         fx = (effect_t){0};
@@ -797,7 +808,7 @@ void vx_lead(int v)
         backing.level = backing.target = 1;
         backing.last = backing.attack = backing.offset = 0;
         backing.custom = backing.fiddle = backing.fade = 0;
-        ais.fade = 0;
+        ais.fade = ais.last != 0.0f ? 128 : 0;           /* (a note cut off by the change: joined, or it clicks) */
         ais.ph = ais.attack = ais.soft = ais.stop = 0;
         ais.air.z1 = ais.air.z2 = ais.bridge.z1 = ais.bridge.z2 = 0;
         ais.nose.z1 = ais.nose.z2 = ais.cone.z1 = ais.cone.z2 = ais.top.z1 = ais.top.z2 = 0;
@@ -833,9 +844,12 @@ void vx_lead_on(float hz, float vel)
     ld.hz = lead_register(hz);
     ld.vel = vel;
     int fresh = !ld.on && ld.env < 0.1f;
+    if (ld.on && (ld.voice == VX_SAX || ld.voice == VX_HARMONIUM || ld.voice == VX_FUSION || ld.voice == VX_SYNTH)) ais.fade = 128;      /* (the dip and the
+                                                * reed's next register begin at once: joined, or they tick) */
     ais.attack = 1.0f;
     live.bite = 1.0f, live.n = 0;
     if (ld.voice >= VX_KEYS && ld.voice<=VX_FUSION) family.transient=1;
+    if (ld.voice == VX_SYNTH) synth_strike();
     if (ld.voice == VX_KEYS) piano_strike(hz, vel, colour_bank[0].k);
     if (ld.voice == VX_JALA) bowls_note(hz, vel, colour_bank[VX_JALA - VX_KEYS].k);
     if (ld.voice == VX_SAX)
@@ -918,7 +932,8 @@ static float violin2(bw_t *b, float br, float hiss)
 {
     static const float g[5] = {0.35f, 2.16f, 0.57f, 0.80f, 0.69f};
     float edge = fm_maxf(vn_now.edge, 0.0f), rosin = fm_maxf(vn_now.rosin, 0.0f), mid = bq_tick(&vn_mid, br);
-    float y = g[0] * br + g[1] * (1.0f + 0.7f * vn_now.edge) * bq_tick(&b->hill, br)
+    float hill = g[1] * (1.0f - (1.0f - VN_LOW_HILL) * vn_low);
+    float y = g[0] * br + hill * (1.0f + 0.7f * vn_now.edge) * bq_tick(&b->hill, br)
               + (g[2] * bq_tick(&live.body[0], br) + g[3] * bq_tick(&live.body[1], br) + g[4] * bq_tick(&live.body[2], br));
     y += vn_noise * (0.6f + 1.2f * live.bite) * (1.0f + 0.3f * rosin) * hiss;
     vn_lp = fm_flush(vn_lp + 0.27f * (y - vn_lp));         /* the presets' and knobs' body and wood, as the first violin had */
@@ -927,13 +942,18 @@ static float violin2(bw_t *b, float br, float hiss)
 }
 
 /* lead: the lead violin; else the accompanist, plainer and cheaper. Always inlined with a constant, so each runs only its own */
+static float lb_a = VN_A;     /* the lead string's loss now */
 static inline __attribute__((always_inline)) float bow_string(bw_t *b, float hz, float env, float vel, int lead)
 {
     float nut, br, brf, dv, f, r, jit, scratch;
+    float a = lead ? lb_a : VN_A;
     int violin = lead || b == &ab;        /* (the viola and the electric violin come here too, as they were) */
     if ((b->n++ & 7) == 0) {   /* the string's length and the bow's place: every 8 samples (a glide's step under a
                                 * cent; the bow glides to its place in ~50 ms, no click) */
-        float total = VX_SR / hz - (1.0f - VN_A) / VN_A, db, dn;
+        float total, db, dn;
+        if (lead)
+            a = VN_A + (VN_LOW_A - VN_A) * vn_low, lb_a = a;
+        total = VX_SR / hz - (1.0f - a) / a + (lead ? 0.25f * vn_low : 0.0f);   /* (the duller string sounded 0.7 cent sharp) */
         b->bo = fm_flush(b->bo + 0.004f * (b->bt - b->bo));
         b->k = VN_GRIP / (0.03f + 0.2f * vel);              /* the bow's weight with its speed (Schelleng: the
                                                                * string's motion the same at every speed) */
@@ -963,7 +983,7 @@ static inline __attribute__((always_inline)) float bow_string(bw_t *b, float hz,
         else if (++b->run >= 276)
             b->bt = -VN_BPOS, b->hold = 4410, b->run = 0;
     }
-    b->lp += VN_A * (br - b->lp);
+    b->lp += a * (br - b->lp);
     brf = -0.97f * fm_flush(b->lp);
     r = lrand(&b->rs);
     b->nz += 0.35f * (r - b->nz);                             /* (~2.7 kHz: below it the string's, above it the rosin's) */
@@ -978,7 +998,7 @@ static inline __attribute__((always_inline)) float bow_string(bw_t *b, float hz,
     dl_write(&b->neck, brf + f);
     dl_write(&b->bridge, nut + f);
     if (lead)
-        return violin2(b, br, env * scratch) * (0.45f + 0.55f * vel);
+        return violin2(b, br, env * scratch) * (0.45f + 0.55f * vel) * (1.0f + 0.24f * vn_low);   /* (as loud as it was) */
     if (b == &lb || backing.custom) {
         float hill = bq_tick(&b->hill, br);
         float body = bq_tick(&vn_mid, br);
@@ -1857,10 +1877,12 @@ static float dc_xl, dc_yl, dc_xr, dc_yr;
 void vx_init(void)
 {
     linked=0;
+    levels_on=0;
     practice_reset();
     static const float neutral[4] = {0};
     int s, i;
     for (int j=0;j<=VX_FX;j++) vx_scene(j,0,neutral);
+    now=room;                                           /* (no glide from the last run's) */
     for (int j=VX_MANDOLIN;j<VX_KEYS;j++) recital_tone(j,0,neutral);
     solo = (solo_t){0};
     fx = (effect_t){0};
@@ -1877,7 +1899,9 @@ void vx_init(void)
     swara_init();
     bowls_reset();
     piano_reset();
+    synth_reset();
     for (int j=VX_KEYS;j<=VX_FUSION;j++) family_tone(j,0,neutral);
+    family_tone(VX_SYNTH,0,neutral);
     vx_tone(VX_VIOLIN, 0, neutral);
     bq_bandpass(&vn_mid, 1350.0f, 2.35f);
     vx_tone(VX_FLUTE, 0, neutral);
@@ -2007,7 +2031,6 @@ void vx_render(float *l, float *r, int n)
     send *= room.send;
     /* the levels go to where a knob or a preset puts them in about 10 ms: no click */
     static float level[5];
-    static int levels_on;
     const float goal[5] = {tg, send, lv_lead * lv_lead, lv_mridangam, room.width};
     float at[5], by[5], drum[3], drum_by[3];
     int moving = 0;

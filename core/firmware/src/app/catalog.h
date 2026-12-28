@@ -27,7 +27,7 @@ static int catalog_pos(int id)
 
 /* K4 walks the instruments alphabetically; VOCAL MALE stands for the man and the boy, VOCAL FEMALE for the woman
  * and the girl. */
-static const int8_t voice_order[]={VX_CHITRAVINA,VX_ELECTRIC,VX_FLUTE,VX_FUSION,VX_GUITAR,VX_HARMONIUM,VX_JALA,VX_KEYS,
+static const int8_t voice_order[]={VX_SYNTH,VX_CHITRAVINA,VX_ELECTRIC,VX_FLUTE,VX_FUSION,VX_GUITAR,VX_HARMONIUM,VX_JALA,VX_KEYS,
     VX_MANDOLIN,VX_NADASWARAM,VX_SAX,VX_SLIDE,VX_VEENA,VX_VIOLA,VX_VIOLIN,
     VX_SWARA_WOMAN,VX_SWARA};
 static inline int voice_pos(int v)

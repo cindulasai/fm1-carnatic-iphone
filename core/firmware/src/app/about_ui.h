@@ -26,7 +26,7 @@ static const struct { const char *title,*line[ABOUT_LINES]; } about[]={
     {"FOR EVERYONE",{
         "For the young, about to learn.",
         "For elders, and all who love music.",
-        "Choose CONCERT and press PLAY.",
+        "Press GLO for a whole concert.",
         "Touch a few keys and it answers.",
         "",
         "When a concert hall is far away,",
@@ -39,6 +39,14 @@ static const struct { const char *title,*line[ABOUT_LINES]; } about[]={
         "",
         "Nothing in this world is perfect.",
         "A good ear is the judge."}},
+    {"THE HOMEWORK",{
+        "151 ragas, each with its own",
+        "phrases, slides and shakes.",
+        "24 varnams, read note by note",
+        "from printed notation.",
+        "Books and artists came first.",
+        "Where no source was found,",
+        "SCL says so: BY LIKENESS."}},
     {"A GENTLE NOTE",{
         "A hobby project, for joy and learning.",
         "It may have mistakes. It cannot",

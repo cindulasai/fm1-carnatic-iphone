@@ -24,7 +24,7 @@ enum { VX_AISLING = 4, VX_CHARACTERS };
 /* The numbers are in the saves: none may move. VX_VOCAL is an empty place (the first singer's); it means VX_SWARA. */
 enum { VX_VEENA, VX_VIOLIN, VX_FLUTE, VX_GUITAR, VX_NADASWARAM, VX_VOCAL, VX_MANDOLIN, VX_CHITRAVINA, VX_SAX,
        VX_KEYS, VX_VIOLA, VX_SLIDE, VX_JALA, VX_HARMONIUM, VX_FUSION, VX_SWARA, VX_ELECTRIC,
-       VX_SWARA_WOMAN, VX_SWARA_GIRL, VX_SWARA_BOY, VX_NLEAD };
+       VX_SWARA_WOMAN, VX_SWARA_GIRL, VX_SWARA_BOY, VX_SYNTH, VX_NLEAD };
 static inline int vx_singer(int v) { return v==VX_SWARA || (v>=VX_SWARA_WOMAN && v<=VX_SWARA_BOY); }
 static inline int vx_has_violin(int v) { return v == VX_FLUTE || v == VX_KEYS || vx_singer(v); }   /* a violinist accompanies */
 enum { VX_PA, VX_SA1, VX_SA2, VX_SA_LOW, VX_NSTRING };   /* tanpura strings, in plucking order */

@@ -35,7 +35,7 @@ static const struct { uint8_t family, over; } seat[VX_NLEAD] = {
     [VX_VEENA] = {1, 23}, [VX_VIOLIN] = {2, 18}, [VX_FLUTE] = {2, 16}, [VX_GUITAR] = {1, 17}, [VX_NADASWARAM] = {0, 15},
     [VX_VOCAL] = {0, 18}, [VX_MANDOLIN] = {1, 17}, [VX_CHITRAVINA] = {1, 10}, [VX_SAX] = {2, 11}, [VX_KEYS] = {2, 17},
     [VX_VIOLA] = {2, 21}, [VX_SLIDE] = {1, 5}, [VX_JALA] = {3, 9}, [VX_HARMONIUM] = {4, 20}, [VX_FUSION] = {5, 23},
-    [VX_SWARA] = {0, 18}, [VX_ELECTRIC] = {2, 22}, [VX_SWARA_WOMAN] = {0, 19}, [VX_SWARA_GIRL] = {0, 17}, [VX_SWARA_BOY] = {0, 21},
+    [VX_SWARA] = {0, 18}, [VX_ELECTRIC] = {2, 22}, [VX_SWARA_WOMAN] = {0, 19}, [VX_SWARA_GIRL] = {0, 17}, [VX_SWARA_BOY] = {0, 21}, [VX_SYNTH] = {5, 23},
 };
 typedef struct { uint8_t who, side, side2, own[2], violin, level[4]; } mix_now_t;   /* level: tanpura, mridangam, lead, reverb */
 static mix_now_t yours;

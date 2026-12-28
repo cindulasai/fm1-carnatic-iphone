@@ -59,6 +59,19 @@ enum { OBJ_PROJ, OBJ_PANEL, OBJ_PACK, OBJ_PROJ_B, OBJ_SCENE1, OBJ_SCENE2, OBJ_SC
  * (2 sectors each, inside Felucca's data area; no overlap with pack, panel or OTA).
  * FM1 Carnatic keeps each raga's setup in OBJ_PACK, OBJ_PROJ_B and OBJ_SCENE1 (anchor.h). */
 
+/* songs: the storage's blocks are all that limits them, PLAT_SONGS of 4 KB. info, secs: the app's words, kept beside each for the list */
+#define PLAT_SONGS 42
+#define PLAT_SONG_MAX 32512u             /* bytes of one */
+#define PLAT_SONG_BLOCKS(len) ((int)(((len) + 256u + 4095u) / 4096u))
+int plat_song(int place, uint32_t *info, uint32_t *secs);     /* 1: there is one */
+int plat_song_load(int place, void *dst, uint32_t max);       /* its bytes, < 0: none, or damaged */
+int plat_song_blocks(int place);         /* what its song takes */
+int plat_songs_room(void);               /* blocks left */
+int plat_song_save(int place, uint32_t info, uint32_t secs, const void *const part[3], const uint32_t size[3]);   /* 0 = ok; the sound
+                                          * stands still meanwhile (under a second) */
+int plat_song_drop(int place);           /* 0 = ok; the sound stands still too */
+int plat_songs_clear(void);              /* 0 = ok */
+
 /* audio load in % of the render budget, and xruns since boot (device: from the ISR) */
 uint32_t plat_cpu_pct(void);
 uint32_t plat_xruns(void);

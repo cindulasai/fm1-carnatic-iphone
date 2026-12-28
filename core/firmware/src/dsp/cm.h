@@ -7,15 +7,17 @@
  * render takes at the start of its next block, so they are safe from the main loop. cm_status() reads state the
  * render publishes. */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "practice.h"
+#include "composer.h"
 
 enum {
     CP_RAGA, CP_TALA, CP_STAGE, CP_KALAM, CP_GAMAKA, CP_VOICE, CP_SRUTI,   /* the panel's knobs */
     CP_TANPURA, CP_MRIDANGAM, CP_LEAD, CP_REVERB,                          /* the mix page */
     CP_NPARAMS
 };
-enum { ST_AUTO, ST_ALAPANA, ST_TANAM, ST_KRITI, ST_SWARAM, ST_PALLAVI, ST_CONCERT, ST_CONCERT_RTP, ST_NSTAGES };
+enum { ST_AUTO, ST_ALAPANA, ST_TANAM, ST_KRITI, ST_SWARAM, ST_PALLAVI, ST_CONCERT, ST_CONCERT_RTP, ST_CONCERT_RGM, ST_NSTAGES };
 
 typedef struct {
     int16_t lo, hi, def;
@@ -40,6 +42,7 @@ typedef struct {
     uint8_t item, form;                   /* the concert: its item now, from 1 (0: none), its CF_* (composer.h) */
     uint8_t raga, tala, kalam;            /* what sounds now: the knobs', or the concert item's (cm_now) */
     uint8_t pct;                          /* the item's pace, of the knob's */
+    uint8_t second;                       /* the varnam's second speed: the same beat, twice the notes */
     uint8_t back;                         /* counts the player's lines come back in a concert's last item */
     uint8_t line;                         /* counts the player's lines taken as a theme (send_line) */
     uint8_t lead_src;                     /* who the lead is playing for: 0 none, 1 composer, 2 keys, 3 the answer */
@@ -65,7 +68,7 @@ const cm_param_t *cm_param(int p);        /* NULL out of range */
 void cm_param_text(int p, int v, char *buf, int len);   /* the value as the screen shows it */
 enum { TN_BACKING = 6, TN_MANDOLIN = 8, TN_CHITRA, TN_SAX, TN_DRONE, TN_HALL, TN_PLAYERS, TN_FX,
        TN_KEYS, TN_VIOLA, TN_SLIDE, TN_JALA, TN_HARMONIUM, TN_FUSION, TN_SWARA, TN_ELECTRIC,
-       TN_WOMAN, TN_GIRL, TN_BOY, TN_VOICES };
+       TN_WOMAN, TN_GIRL, TN_BOY, TN_SYNTH, TN_VOICES };
 enum { TN_CHAR, TN_K1, TN_K2, TN_K3, TN_K4, TN_COUNT };
 int cm_has_violin(void);
 int cm_two_drums(void);                 /* the keyboard: the kanjira rests */
@@ -102,7 +105,7 @@ void cm_tone_load(const cm_tones_t *t, int bytes);  /* absent or corrupt: defaul
 void cm_fx_get(int voice, uint8_t v[CM_FX]);
 int cm_fx_ok(int voice, const uint8_t v[CM_FX]);
 void cm_fx_set(int voice, const uint8_t v[CM_FX]);   /* NULL: the defaults */
-void cm_tone_split(cm_tones_t *usual, int voice);    /* the tones now into *usual, but for that sound: as it was */
+void cm_tone_split(cm_tones_t *usual, int voice, int own);    /* the tones now into *usual, but for those two instruments' sounds: as they were */
 /* The player's line (main loop only). get: the last played in the raga, or its saved one; 0: none, or let go. set: the
  * raga's saved line, its theme at every start; n 0: none (raga < 0: any line playing let go too) */
 #define CM_LINE 16
@@ -111,6 +114,30 @@ int cm_line_on(void);                     /* tests: the kriti composed now is on
 #endif
 int cm_line_get(int raga, int8_t L[CM_LINE], uint8_t d[CM_LINE]);
 void cm_line_set(int raga, const int8_t *L, const uint8_t *d, int n);
+
+/* A song (song.h): how the piece began, and every move since. The log rolls from each PLAY; while it does, cm_song()'s
+ * buffer is the engine's. Marked, or the music stopped, it is a song: .h and the log's two ends. */
+#define SONG_BYTES 32512                   /* plat.h PLAT_SONG_MAX */
+#define SONG_LOG 32024
+#define SONG_MAGIC 0x33474E53u             /* "SNG3": the layout, and the composer that made it */
+typedef struct {
+    uint32_t magic, blocks, seed, tp;
+    uint16_t n, m;                         /* the log's bytes: the moves from its start, the composer's from its end */
+    int16_t par[CP_NPARAMS], pr[PR_COUNT];
+    comp_evening_t evening;
+    uint8_t mem, violin[2], tone[TN_VOICES][TN_COUNT];
+} song_head_t;
+_Static_assert(offsetof(song_head_t, evening) - offsetof(song_head_t, par) - sizeof(((song_head_t *)0)->par) - sizeof(((song_head_t *)0)->pr) < 8 &&
+               CP_NPARAMS == 11 && PR_COUNT == 36 && offsetof(song_head_t, tone) - offsetof(song_head_t, evening) == 195 &&
+               sizeof(((song_head_t *)0)->tone) == 135, "a song's layout changed: a new SONG_MAGIC, or the kept ones are read wrongly");
+typedef struct { song_head_t h; uint8_t log[SONG_LOG]; } song_t;
+enum { CM_SONG_OFF, CM_SONG_ROLL, CM_SONG_READY, CM_SONG_PLAY };
+typedef struct { uint8_t mode, full, marked, used; uint32_t secs, total, over; } cm_song_t;   /* used: % of the room; over: songs ended */
+song_t *cm_song(void);
+void cm_song_state(cm_song_t *s);
+void cm_song_mark(int on);                 /* the song ends here (the log rolls on); 0: it goes on */
+int cm_song_play(void);                    /* the buffer's song, the music stopped; 0: it plays. Then, once over: */
+void cm_song_back(void);                   /* the player's own settings again */
 
 void cm_init(void);
 /* A visit preserves the outgoing musical clock. A new selection within
@@ -137,6 +164,12 @@ void cm_swara(int L, int on);             /* a key on a swara: its ladder positi
 enum { MEM_OFF, MEM_1, MEM_3, MEM_KEEP, MEM_N };   /* the player's line: only answered, or the theme of 1 or 3 pieces, or until let go */
 void cm_memory(int m);
 int cm_memory_get(void);
+void cm_feel(int f);                      /* FEEL_*: the next concert's feeling or time of day */
+int cm_feel_get(void);
+enum { BAND_ONE, BAND_RAGA, BAND_WITHIN, BAND_N };       /* the concerts' players: the one chosen; another each raga; several in one */
+void cm_band(int m);
+int cm_band_get(void);
+int cm_home_voice(void);                  /* the player's own instrument while another plays its concert, else -1 */
 void cm_phrase(int i);                    /* the lead plays prayoga i (0..5), the arohana (6) or the avarohana (7) */
 void cm_seed(uint32_t s);                 /* a new piece */
 void cm_panic(void);                      /* everything quiet, now */

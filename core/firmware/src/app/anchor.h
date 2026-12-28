@@ -85,6 +85,7 @@ static void raga_go(int id)                /* every turn to another raga */
 {
     const anchor_t *r = anchor(id);
     if (id == cm_get(CP_RAGA)) return;
+    if (tape.on) { cm_set(CP_RAGA, id); return; }        /* (over a song: the raga alone; the setups wait) */
     if (!a_own) {                          /* (turned on a raga without an anchor: the usual settings from now on) */
         anchor_take(&a_last.usual, -1);
         cm_tone_save(&a_last.tones);
@@ -149,7 +150,8 @@ static int anchor_save(void)               /* SAVE: this raga's */
 {
     int id = cm_get(CP_RAGA);
     anchor_t *r = anchor(id);
-    cm_tone_split(&a_last.tones, concert_lead());   /* (other instruments' sounds turned meanwhile: the usual ones) */
+    cm_tone_split(&a_last.tones, concert_lead(), r->kalam ? r->voice_tala & 31 : concert_lead());   /* (other instruments' sounds
+                                            * turned meanwhile: the usual ones; but not this raga's own from its last save) */
     anchor_take(r, id);
     cm_line_set(id, r->L, r->d, r->n);
     a_own = 1;

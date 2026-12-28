@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Original 240 x 194 stage. Included by cui.c, drawn in display time only. */
+/* Original 240 x 185 stage. Included by cui.c, drawn in display time only. */
 #include "../dsp/voices.h"
 #include "ensemble.h"
 
@@ -21,6 +21,54 @@ typedef struct { uint16_t shade, skin, light; } complexion_t;
 static const complexion_t honey = {RGB(141,57,32),RGB(228,126,66),RGB(255,177,103)},
     copper = {RGB(98,40,36),RGB(180,81,45),RGB(227,128,72)},
     amber = {RGB(123,48,39),RGB(205,101,57),RGB(251,149,86)};
+
+static const complexion_t deep = {RGB(74,30,30),RGB(146,64,40),RGB(194,102,60)}, wheat = {RGB(160,84,50),RGB(238,152,92),RGB(255,200,138)};
+
+/* Who sits there: every instrument has its own player, with a face to know him or her by. They are invented, from the looks
+ * one meets at any kutcheri (jasmine, a tuft, vibhuti, a namam, glasses, a mane that shakes with the drum), and are nobody's portrait
+ * (docs/KUTCHERI.md). */
+enum { CROP, PARTED, BALD, LONG, CURLS, TUFT, MANE, SPIKES, QUIFF, ELDER,   JASMINE, BUN, PLAIT, BOB };      /* hair: the men's, the women's */
+enum { BLACK, BROWN };                                                                 /* nobody is grey */
+enum { THIN, CLEAN, THICK, BEARD };                                                    /* the men's lip and chin */
+enum { VIBHUTI, NAMAM, TILAK, PLAIN, BINDI, POTTU };                                    /* forehead; POTTU: a large round one */
+typedef struct { uint8_t hair, tress, lip, mark, glasses /* 2: dark ones, and headphones */, slim, stud; const complexion_t *skin; } look_t;
+enum { TANPURA_=VX_NLEAD, MRIDANGAM_, GHATAM_, KANJIRA_, MORSING_, FIDDLER_, REED2_, OTTU_, TAVIL_, TAVIL2_, CYMBALS_, PEOPLE };
+static const look_t people[PEOPLE]={
+    [VX_VEENA]      ={JASMINE,BLACK, 0,    POTTU,  0,0,1,&honey},
+    [VX_VIOLIN]     ={PLAIT,  BLACK, 0,    BINDI,  0,1,0,&wheat},
+    [VX_FLUTE]      ={CURLS,  BLACK, CLEAN,TILAK,  0,1,0,&copper},
+    [VX_GUITAR]     ={LONG,   BROWN, BEARD,PLAIN,  0,1,0,&honey},
+    [VX_NADASWARAM] ={TUFT,   BLACK, THICK,VIBHUTI,0,0,1,&deep},
+    [VX_VOCAL]      ={ELDER,  BLACK, THICK,NAMAM,  0,0,1,&honey},
+    [VX_MANDOLIN]   ={SPIKES, BLACK, THIN, TILAK,  0,1,0,&honey},
+    [VX_CHITRAVINA] ={BUN,    BLACK, 0,    BINDI,  1,1,0,&honey},
+    [VX_SAX]        ={QUIFF,  BLACK, THICK,VIBHUTI,1,0,0,&copper},
+    [VX_KEYS]       ={BOB,    BROWN, 0,    BINDI,  0,1,0,&wheat},
+    [VX_VIOLA]      ={BUN,    BROWN, 0,    POTTU,  0,0,1,&wheat},
+    [VX_SLIDE]      ={BALD,   BLACK, BEARD,TILAK,  0,0,0,&copper},
+    [VX_JALA]       ={PLAIT,  BLACK, 0,    POTTU,  0,0,1,&copper},
+    [VX_HARMONIUM]  ={PARTED, BLACK, THICK,VIBHUTI,1,0,0,&wheat},
+    [VX_FUSION]     ={MANE,   BROWN, BEARD,PLAIN,  1,1,0,&deep},
+    [VX_SWARA]      ={ELDER,  BLACK, THICK,NAMAM,  0,0,1,&honey},
+    [VX_ELECTRIC]   ={BOB,    BLACK, 0,    PLAIN,  1,1,1,&honey},
+    [VX_SWARA_WOMAN]={JASMINE,BLACK, 0,    BINDI,  0,1,1,&wheat},
+    [VX_SWARA_GIRL] ={JASMINE,BLACK, 0,    BINDI,  0,0,0,&honey},
+    [VX_SWARA_BOY]  ={CROP,   BLACK, CLEAN,VIBHUTI,0,0,0,&honey},
+    [VX_SYNTH]      ={QUIFF,  BROWN, THIN, PLAIN,  2,1,0,&wheat},
+    [TANPURA_]      ={BUN,    BLACK, 0,    BINDI,  0,0,0,&honey},
+    [MRIDANGAM_]    ={MANE,   BLACK, THICK,VIBHUTI,0,0,0,&copper},
+    [GHATAM_]       ={LONG,   BLACK, BEARD,TILAK,  0,0,0,&amber},
+    [KANJIRA_]      ={SPIKES, BLACK, THIN, TILAK,  1,1,0,&amber},
+    [MORSING_]      ={CURLS,  BROWN, CLEAN,NAMAM,  0,0,0,&amber},
+    [FIDDLER_]      ={JASMINE,BLACK, 0,    BINDI,  1,1,0,&amber},
+    [REED2_]        ={PARTED, BLACK, THIN, VIBHUTI,0,1,0,&amber},
+    [OTTU_]         ={TUFT,   BLACK, CLEAN,VIBHUTI,0,0,0,&copper},
+    [TAVIL_]        ={CURLS,  BLACK, BEARD,VIBHUTI,0,0,0,&copper},
+    [TAVIL2_]       ={LONG,   BLACK, THICK,VIBHUTI,0,0,0,&honey},
+    [CYMBALS_]      ={SPIKES, BLACK, CLEAN,TILAK,  0,0,0,&amber},
+};
+static complexion_t flesh;                     /* the lead's */
+static int toss;                               /* how hard the next head's player has just struck, 0 to 7: loose hair flies */
 
 /* Scale each player's geometry about a fixed point before drawing. Local
  * units are eighths so the instruments and hands share the same rounding. */
@@ -103,7 +151,24 @@ static void flower(int x, int y, uint16_t c)
 
 /* AUTO's stage and the single parts' (0), CONCERT's (1), CONCERT RTP's (2): told apart at a glance. */
 static int occasion;
-static costume_t dressed(costume_t c,int woman)   /* the concerts': Kanchipuram silk with a border in contrast, or a cream
+/* A concert's players who change (docs/PLAYERS.md): each new lead in a silk not worn by the last six, and with a new raga
+ * the others change too. Within a raga only the lead does. The player's own opens and closes in the usual dress. */
+static struct { int leads, ragas, voice, raga, moved; uint8_t worn[VX_NLEAD]; } garb;      /* worn: in this raga, the lead's silk + 1 */
+static void garb_step(const cm_status_t *st,int v)
+{
+    int raga=cm_now(CP_RAGA);
+    if (!occasion || !st->playing || st->closing==2 || st->form==6 || !st->item) memset(&garb,0,sizeof garb);
+    else {
+        if (raga!=garb.raga) {
+            memset(garb.worn,0,sizeof garb.worn);
+            garb.ragas+=garb.moved || v!=garb.voice, garb.moved=0;
+        } else if (v!=garb.voice) garb.moved=1;
+        if (v!=garb.voice && !garb.worn[v]) garb.worn[v]=(uint8_t)(1+garb.leads++%7);
+        else if (garb.leads && !garb.worn[v]) garb.worn[v]=(uint8_t)(1+(garb.leads-1)%7);      /* (the raga changed, not the lead) */
+    }
+    garb.voice=v, garb.raga=raga;
+}
+static costume_t dressed(costume_t c,int woman,int lead)   /* the concerts': Kanchipuram silk with a border in contrast, or a cream
                                                     * veshti and angavastram, both with zari */
 {
     static const costume_t silks[][3]={
@@ -111,9 +176,18 @@ static costume_t dressed(costume_t c,int woman)   /* the concerts': Kanchipuram 
          {RGB(150,84,14),RGB(190,24,58),RGB(240,84,84)}},
         {{RGB(134,18,48),RGB(24,142,84),RGB(82,206,128)}, {RGB(8,84,70),RGB(232,112,30),RGB(255,172,66)},
          {RGB(8,82,64),RGB(206,30,76),RGB(255,98,112)}}};
+    static const costume_t guest[]={       /* the border, the silk, its light: none the curtain's or the carpet's own */
+        {RGB(14,40,104),RGB(34,96,196),RGB(110,176,248)}, {RGB(120,14,60),RGB(228,66,128),RGB(255,142,182)},
+        {RGB(8,78,82),RGB(22,150,160),RGB(96,222,218)}, {RGB(132,30,20),RGB(238,112,28),RGB(255,178,82)},
+        {RGB(96,60,10),RGB(214,178,30),RGB(255,232,110)}, {RGB(60,66,78),RGB(150,164,184),RGB(222,232,240)},
+        {RGB(112,20,30),RGB(250,222,176),RGB(255,244,220)}};
+    static const costume_t veshti[]={      /* the men beside: cream, then a tint for each raga */
+        {sandal,RGB(248,211,157),ivory}, {RGB(120,140,170),RGB(182,204,230),RGB(226,238,250)},
+        {RGB(176,120,50),RGB(244,196,104),RGB(255,228,160)}, {RGB(170,104,112),RGB(238,178,176),RGB(255,218,212)}};
     if (!occasion) return c;
-    if (!woman) return jasmine;
-    return silks[occasion-1][c.cloth==peacock.cloth || c.cloth==violet.cloth ? 0 : c.cloth==lotus.cloth || c.cloth==turmeric.cloth ? 1 : 2];
+    if (lead && garb.leads && garb.worn[garb.voice]) return guest[garb.worn[garb.voice]-1];
+    if (!woman) return veshti[lead ? 0 : garb.ragas%4];
+    return silks[occasion-1][((c.cloth==peacock.cloth || c.cloth==violet.cloth ? 0 : c.cloth==lotus.cloth || c.cloth==turmeric.cloth ? 1 : 2)+garb.ragas)%3];
 }
 static void backdrop(int time)
 {
@@ -159,9 +233,9 @@ static void backdrop(int time)
     cv_rect(0,116,240,60,floor[3]);
     cv_rect(0,119,240,2,floor[4]);
     cv_rect(0,172,240,1,bronze);
-    cv_rect(0,176,240,18,floor[5]);
-    cv_rect(0,174,240,1,gold);
-    cv_rect(0,193,240,1,bronze);
+    cv_rect(0,173,240,1,gold);
+    cv_rect(0,174,240,20,floor[5]);
+    cv_rect(0,184,240,1,bronze);
     for (int side=0; side<2; side++) {
         int x = side ? 232 : 7;
         cv_rect(x-6,0,13,113,wood);
@@ -242,9 +316,11 @@ static void arm(int x,int y,int ex,int ey,int px,int py,complexion_t f)
 
 /* A seated figure. The origin is at the centre of the face. The large lead
  * has a longer torso, bent knees and a second layer of pleats. */
+static const costume_t denim = {RGB(16,24,44),RGB(38,54,88),RGB(74,98,142)};
+static int modern;                             /* the synth's player: a jacket over a light shirt, in every occasion */
 static void seated(int x,int y,int size,int woman,costume_t c,complexion_t f)
 {
-    c=dressed(c,woman);
+    c=modern ? denim : dressed(c,woman,size==3);
     int h=18+size*10, w=10+size*4, k=y+h+9;
     oval(x,k+6,w+9,6,RGB(60,14,36));
     if (size==3) {
@@ -286,6 +362,13 @@ static void seated(int x,int y,int size,int woman,costume_t c,complexion_t f)
         art_line(x+w-6,y+10,x-w+2,k-2,silk);
         for (int j=0;j<3;j++)
             art_line(x-1+j*3,k-4,x+j*5,k+3,c.dark);
+    } else if (modern) {
+        art_rect(x-6,y+12,13,h-8,ivory);
+        art_rect(x-1,y+22,3,3,coral);
+        for (int s=-1;s<=1;s+=2) {
+            stroke(x+s*(w-9),y+10,x+s*7,k-3,3,c.dark);
+            stroke(x+s*(w-8),y+10,x+s*6,y+20,2,c.light);
+        }
     } else {
         for (int s=-1;s<=1;s+=2) {
             stroke(x+s*(w-6),y+10,x+s*(w-3),k-3,2,ivory);
@@ -307,57 +390,146 @@ static void seated(int x,int y,int size,int woman,costume_t c,complexion_t f)
     }
 }
 
-/* Distinct hairlines, jasmine, earrings and forehead marks. */
-static void face(int x,int y,int r,int woman,int look,int blink,int mouth,complexion_t f)
+static void face(int x,int y,int r,int woman,int look,int blink,int mouth,int who,complexion_t f)
 {
     const expression_t *a=pose.face;
-    int happy=a && a->smile;
+    const look_t *k=&people[who];
+    const uint16_t tress=k->tress==BROWN?RGB(62,30,28):hair, sheen=k->tress==BROWN?RGB(122,66,46):RGB(92,54,66);
+    int happy=a && a->smile, q=(r+2)/4, j=r-1-(k->slim?(r+4)/10:0);          /* q: 2 for the small, 5 for the lead */
     if (a) {
         x+=a->tilt;
         look=a->look;
         blink=a->closed;
     }
-    if (woman) {
-        oval(x-r+1,y-5,6,7,hair);
-        for (int j=0;j<5;j++)
-            flower(x-r-1+j/2,y-10+j*3,j==1 ? rose : ivory);
+    if (woman && k->hair==JASMINE) {
+        oval(x-r+1,y-5,6,7,tress);
+        for (int i=0;i<5;i++)
+            flower(x-r-1+i/2,y-10+i*3,i==1 ? rose : ivory);
     }
     if (pose.child && woman) {
         for (int i=-1;i<=1;i+=2) {
-            oval(x+i*r,y-6,5,6,hair);
+            oval(x+i*r,y-6,5,6,tress);
             flower(x+i*r,y-9,rose);
         }
     }
-    oval(x,y-2,r+1,r+2,hair);
-    if (!woman)
+    if (k->hair==BUN) {
+        oval(x+q,y-r-q,q+2,q+1,tress);
+        art_line(x+q-2,y-r-2*q+2,x+q+2,y-r-2*q+1,sheen);
+        for (int i=-1;i<=1;i++) art_dot(x+q+i*(q-1),y-r-q+1,ivory);
+    }
+    if (k->hair==TUFT) oval(x-q,y-r-q/2,q+1,q,tress);
+    if (k->hair==LONG || k->hair==BOB)
+        for (int i=-1;i<=1;i+=2)
+            oval(x+i*(r-1),y+(k->hair==LONG?q+1:2),q+1,k->hair==LONG?r-1:r-2,tress);
+    if (k->hair==MANE) {                       /* raised, bushy and down to the shoulders */
+        oval(x,y-q,r+q,r+q,tress);
+        for (int i=0;i<15;i++) {
+            static const int8_t cx[15]={-10,-13,-14,-14,-12,-9,-5,0,5,9,12,14,14,13,10}, cy[15]={13,8,2,-4,-10,-14,-17,-18,-17,-14,-10,-4,2,8,13};
+            int u=x+cx[i]*(r+toss/3)/10, v=y+cy[i]*r/10-(i&1?toss/2:toss/4);
+            oval(u,v,q+(i&1),q+1,tress);
+            art_line(u-q/2,v-q/2,u+q/2,v-q/2-1,sheen);
+        }
+    }
+    if (k->hair==SPIKES)
+        for (int i=-3;i<=3;i++) {
+            int u=x+i*r/3, v=y-r+i*i/2;
+            stroke(u,v+2,u+i*q/3,v-q-2+(i&1)-toss/4,q>2?3:2,tress);
+            art_line(u,v,u+i*q/3,v-q-1+(i&1)-toss/4,sheen);
+        }
+    if (k->hair==QUIFF)
+        for (int i=0;i<4;i++) {
+            oval(x-r/2+i*r/3,y-r-1-i*q/3,q+1,q+(i>1),tress);
+            art_line(x-r/2+i*r/3-q/2,y-r-2-i*q/3,x-r/2+i*r/3+q/2,y-r-3-i*q/3,sheen);
+        }
+    if (k->hair==CURLS)
+        for (int i=0;i<9;i++) {
+            static const int8_t cx[9]={-8,-9,-7,-4,0,4,7,9,8}, cy[9]={2,-2,-6,-9,-10,-9,-6,-2,2};
+            int u=x+cx[i]*(r+1)/9, v=y+cy[i]*(r+1)/9;
+            oval(u,v,q+1,q+1,tress);
+            art_line(u-q/2,v-q/2,u+q/2,v-q/2-1,sheen);
+        }
+    if (k->hair==BALD) {
+        oval(x,y-2,r,r+1,f.skin);
+        for (int i=-1;i<=1;i+=2) oval(x+i*(r-1),y-1,q,q+3,tress);
+    } else oval(x,y-2,r+1,r+2,tress);
+    if (!woman && k->hair==CROP)
         for (int i=-2;i<=2;i++)
-            oval(x+i*(r-1)/3,y-r-1+(i*i)/2,3,3,hair);
+            oval(x+i*(r-1)/3,y-r-1+(i*i)/2,3,3,tress);
     for (int s=-1;s<=1;s+=2) {
         oval(x+s*r,y+1,2,3,f.skin);
         if (woman) {
             art_rect(x+s*r-1,y+3,2,4,gold);
             oval(x+s*r,y+7,2,1,silk);
-        }
+        } else if (k->stud) art_dot(x+s*r,y+4,silk);
     }
-    oval(x,y+2,r-1,r,f.shade);
-    oval(x+look,y+1,r-2,r,f.skin);
-    oval(x+look+1,y,r-3,r-2,f.light);
-    oval(x-2,y-r+1,r-1,3,hair);
-    oval(x+r/2,y-r+2,r/2,3,hair);
+    oval(x,y+2,j,r,f.shade);
+    oval(x+look,y+1,j-1,r,f.skin);
+    oval(x+look+1,y,j-2,r-2,f.light);
+    if (k->hair==BALD) {
+        oval(x+look,y-r/2,j-2,r/2+1,f.light);
+        art_line(x+q,y-r+1,x+2*q,y-r+2,ivory);
+    } else if (k->hair==ELDER) {               /* about fifty: combed back from high temples, and the lines of the years */
+        oval(x,y-r,r/2+1,q-1,tress);
+        for (int i=-1;i<=1;i+=2) {
+            oval(x+i*(r-2),y-r/2+1,q-1,q+2,tress);
+            oval(x+i*r,y+q,q-1,q+1,tress);
+            art_line(x+i*3,y-r-2,x+i*(r-4),y-r+1,sheen);
+            art_line(x+look+i*(q+3),y+4,x+look+i*(q+4),y+8,f.skin);
+            art_line(x+look+i*(q+2),y+5,x+look+i*(q+3),y+9,f.shade);
+            art_rect(x+look+i*(r/2)-2,y+4,4,1,f.skin);
+        }
+        art_rect(x+look-q-2,y-r+5,q,1,f.skin);
+        art_rect(x+look+3,y-r+5,q,1,f.skin);
+    } else if (k->hair==TUFT) {                /* the forehead shaved high */
+        for (int i=-1;i<=1;i+=2) oval(x+i*(r-2),y-r/2,q-1,q+1,tress);
+        art_line(x-r+3,y-r,x,y-r-1,sheen);
+    } else if (k->hair==PARTED) {              /* combed across from one side */
+        oval(x-q,y-r+2,r-q,q,tress);
+        oval(x-r+2,y-r/2,q-1,q+1,tress);
+        oval(x+r/2,y-r+2,r/2,3,tress);
+        oval(x+r-2,y-r/2,q-1,q+1,tress);
+        art_line(x-r+q,y-r,x+q,y-r-1,sheen);
+        art_line(x-r+q+1,y-r+2,x+q-1,y-r+1,sheen);
+    } else if (k->hair==BOB) {                 /* a fringe */
+        oval(x,y-r+2,r-1,q,tress);
+        art_line(x-r+3,y-r,x+2,y-r-1,sheen);
+    } else {
+        if (k->hair==MANE) for (int i=-1;i<=1;i++) oval(x+i*(r/2),y-r+2+(i&1),q+1,q,tress);
+        oval(x-2,y-r+1,r-1,3,tress);
+        oval(x+r/2,y-r+2,r/2,3,tress);
+        art_line(x-r+3,y-r,x,y-r-2,sheen);
+    }
     if (pose.child && !woman)
-        for (int i=0;i<4;i++) oval(x-7+3*i,y-r+4-i,3,3,hair);
-    art_line(x-r+3,y-r,x,y-r-2,curl);
+        for (int i=0;i<4;i++) oval(x-7+3*i,y-r+4-i,3,3,tress);
+    if (k->hair==PLAIT)                        /* over the shoulder, flowers in it */
+        for (int i=0;i<4;i++) {
+            oval(x+r+(i&1),y+q+2+i*(q+1),q,q,tress);
+            art_dot(x+r+(i&1),y+q+2+i*(q+1),i&1?ivory:rose);
+        }
     if (woman) {
-        art_line(x,y-r-2,x,y-r+2,gold);
-        if (r>=12) {
+        if (k->hair!=BOB) art_line(x,y-r-2,x,y-r+2,k->hair==JASMINE?gold:sheen);
+        if (r>=12 && k->hair==JASMINE) {
             flower(x,y-r+3,gold);
             for (int i=0;i<3;i++)
                 flower(x-r-2,y+4+i*4,i==1 ? gold : ivory);
         }
-        art_rect(x+look-1,y-4,3,2,kumkum);
-    } else {
-        art_rect(x+look-2,y-4,5,1,ivory);
+        if (k->stud) art_dot(x+look+2,y+4,ivory);
+    }
+    if (k->mark==POTTU) oval(x+look,y-q-1,q>2?2:1,q>2?2:1,kumkum);
+    else if (k->mark==BINDI) art_rect(x+look-1,y-4,q>2?3:2,2,kumkum);
+    else if (k->mark==TILAK) {
+        art_rect(x+look-1,y-q-3,q>2?3:2,q,sandal);
+        art_dot(x+look,y-4,kumkum);
+    } else if (k->mark==NAMAM) {
+        for (int i=-1;i<=1;i+=2) art_line(x+look+2*i,y-q-4,x+look+i,y-3,ivory);
+        art_line(x+look,y-q-4,x+look,y-4,kumkum);
+    } else if (k->mark==VIBHUTI) {
+        for (int i=0;i<(q>2?3:1);i++) art_rect(x+look-q,y-4-2*i,2*q+1,1,ivory);
         art_dot(x+look,y-3,kumkum);
+    }
+    if (!woman && !pose.child && k->lip==BEARD) {
+        for (int i=-1;i<=1;i+=2) oval(x+look+i*(j-q),y+r/2,q-1,q+1,tress);
+        oval(x+look,y+r-q+1,j-q+1,q+1,tress);
     }
     /* Round once at the bridge of the nose. Both lids and both pupils
      * share the same baseline, including during a lean or a blink. */
@@ -365,8 +537,8 @@ static void face(int x,int y,int r,int woman,int look,int blink,int mouth,comple
     int d=(r*pose.scale+9)/21, w=d>=7?4:d>=5?3:d>=3?2:1;
     for (int side=-1;side<=1;side+=2) {
         int eye=mid+side*d, brow=h-w-1-(a?a->brow:0);
-        cv_rect(eye-w,brow,2*w+1,1,hair);
-        cv_rect(eye+side*w,brow+1,1,1,curl);
+        cv_rect(eye-w,brow,2*w+1,k->lip==THICK?2:1,tress);
+        cv_rect(eye+side*w,brow+1,1,1,sheen);
         if (blink) {
             cv_rect(eye-w,h+1,2*w+1,1,hair);
             cv_rect(eye+side*w,h,1,1,curl);
@@ -379,12 +551,34 @@ static void face(int x,int y,int r,int woman,int look,int blink,int mouth,comple
             if (w>=3) cv_rect(pupil,h+1,1,1,ivory);
             if (woman) cv_rect(eye+side*(w+1),h-1,1,1,hair);
         }
+        if (k->glasses==2) {                   /* a glint across each lens */
+            cv_rect(eye-w-1,h-1,2*w+3,w+3,ink);
+            cv_rect(eye-w,h+w+2,2*w+1,1,ink);
+            cv_rect(eye-w,h,2,1,sky);
+            cv_rect(eye-w+1,h+1,2,1,sapphire.cloth);
+        } else if (k->glasses) {
+            const uint16_t rim=woman?plum:ink;
+            cv_rect(eye-w-1,h-1,2*w+3,1,rim);
+            cv_rect(eye-w-1,h+w+2,2*w+3,1,rim);
+            cv_rect(eye-w-2,h,1,w+2,rim);
+            cv_rect(eye+w+2,h,1,w+2,rim);
+        }
     }
+    if (k->glasses && d>w+2) cv_rect(mid-(d-w-2),h,2*(d-w-2)+1,1,woman?plum:ink);
+    if (k->glasses==2)
+        for (int s=-1;s<=1;s+=2) {             /* the headphones: a band over the hair, a cup on each ear */
+            stroke(x+s*(r+1),y-2,x+s*(r-2),y-r-1,2,ink);
+            stroke(x+s*(r-2),y-r-1,x+s*(r/3),y-r-q-1,2,ink);
+            stroke(x+s*(r/3),y-r-q-1,x,y-r-q-1,2,ink);
+            oval(x+s*(r+1),y+2,q,q+2,ink);
+            oval(x+s*(r+2),y+2,q-2,q,coral);
+            art_dot(x+s*(r+2),y+1,silk);
+        }
     art_line(x+look,y+2,x+look-1,y+4,f.skin);
-    if (!woman && !pose.child && r>=9) {
-        art_rect(x+look-3,y+5,7,1,curl);
-        art_dot(x+look-4,y+6,hair);
-        art_dot(x+look+4,y+6,hair);
+    if (!woman && !pose.child && k->lip!=CLEAN) {
+        int thick=k->lip==THICK;
+        art_rect(x+look-(thick?q+1:3),y+5-(thick && q>2),2*(thick?q+1:3)+1,thick && q>2?2:1,tress);
+        for (int i=-1;i<=1;i+=2) art_dot(x+look+i*(thick?q+2:4),y+6,tress);
     }
     if (happy && !mouth) {
         int w=r>=10?4:3;
@@ -401,7 +595,7 @@ static void drone_player(const cm_status_t *st,int t)
 {
     int x=75,y=36, string=0;
     seated(x,y,0,1,sapphire,honey);
-    face(x,y+(pose.face?0:wave(t,2300,1)),8,1,1,t%2850>2740,0,honey);
+    face(x,y+(pose.face?0:wave(t,2300,1)),8,1,1,t%2850>2740,0,TANPURA_,honey);
     oval(56,64,15,11,ink);
     oval(56,63,14,10,wood);
     oval(56,61,11,7,bronze);
@@ -445,7 +639,9 @@ static void barrel(int x,int y,int w,int h,int tavil)
 static void drummer(int x,int y,int bass,int high,int time,int tavil)
 {
     seated(x,y,1,0,jasmine,copper);
-    face(x+1,y+(pose.face?0:wave(time,1160,1)+high/5),10,0,1,time%3680>3560,0,copper);
+    toss=high>bass?high:bass;
+    face(x+1,y+(pose.face?0:wave(time,1160,1)+high/5),10,0,1,time%3680>3560,0,tavil?TAVIL_:MRIDANGAM_,copper);
+    toss=0;
     barrel(x,y+30,22,13,tavil);
     int h=high>4 ? 1 : high ? 9 : 5, b=bass>4 ? 1 : bass ? 9 : 5;
     arm(x-11,y+14,x-21,y+20,x-24,y+29-h,copper);
@@ -464,7 +660,9 @@ static void rhythm_player(int x,int y,int type,int hit,int t)
 {
     int lift=hit>4 ? 0 : hit ? 6 : 3;
     seated(x,y,0,0,type==0 ? peacock : turmeric,amber);
-    face(x-1,y+(pose.face?0:hit/6),8,0,-1,t%3300>3205,0,amber);
+    toss=hit;
+    face(x-1,y+(pose.face?0:hit/6),8,0,-1,t%3300>3205,0,type==0?GHATAM_:type==1?KANJIRA_:CYMBALS_,amber);
+    toss=0;
     if (type==0) {   /* ghatam, mouth at the stomach */
         oval(x,y+24,14,12,ink);
         oval(x,y+24,13,11,wood);
@@ -562,8 +760,8 @@ static void strings_pose(int guitar,int finger,int pluck)
     for (int i=-2;i<=2;i+=2)
         art_line(86,98+i,165,80+i,i==0 ? ivory : gold);
     art_rect(85,93,3,11,hair);
-    arm(104,72,85,83,94+pluck/2,96-pluck/2,honey);
-    arm(136,72,146,93,126+finger,89-finger/4,honey);
+    arm(104,72,85,83,94+pluck/2,96-pluck/2,flesh);
+    arm(136,72,146,93,126+finger,89-finger/4,flesh);
 }
 
 static void pipe_pose(int x,int y,int big,int finger,complexion_t f)
@@ -586,7 +784,7 @@ static void pipe_pose(int x,int y,int big,int finger,complexion_t f)
 static void mouth_harp(int x,int y,int hit,int t,int size)
 {
     seated(x,y,size,0,sapphire,amber);
-    face(x,y,size ? 10 : 8,0,-1,t%3400>3290,1,amber);
+    face(x,y,size ? 10 : 8,0,-1,t%3400>3290,1,MORSING_,amber);
     int a=size ? 16 : 11;
     arm(x+8,y+a,x+12,y+a+5,x+3,y+5,amber);
     arm(x-8,y+a,x-12,y+a+2,x-9-hit/2,y+4,amber);
@@ -616,8 +814,48 @@ static void keys_pose(int v,int finger,int hit,int t)
         art_rect(84+i*4,92,3,11,i==(x-84)/4 && t ? gold : ivory);
         if (i%7!=2 && i%7!=6) art_rect(86+i*4,91,2,7,hair);
     }
-    arm(103,70,90,80,x,96-hit/2,honey);
-    arm(135,70,149,78,pump ? 166+bellows : 154,pump ? 96 : 91,honey);
+    arm(103,70,90,80,x,96-hit/2,flesh);
+    arm(135,70,149,78,pump ? 166+bellows : 154,pump ? 96 : 91,flesh);
+}
+
+/* A three-oscillator synth of about 1970: a walnut case, the black panel tilted up behind the keys, rows of silver-capped
+ * knobs, coloured switches, two wheels at the left. No maker's name (docs/SYNTH.md). One hand plays, one is on the filter. */
+static void synth_pose(int finger,int hit,int t)
+{
+    const uint16_t walnut=RGB(112,56,28), grain=RGB(150,82,42), edge=RGB(68,32,20), panel=RGB(24,22,30), line=RGB(120,118,128), cap=RGB(196,198,208);
+    int x=100+3*finger;
+    art_rect(76,74,88,26,edge);                                   /* the panel, in its wooden frame */
+    art_rect(77,75,86,24,walnut);
+    art_line(79,75,160,75,grain);
+    art_rect(80,77,80,21,panel);
+    for (int i=1;i<4;i++) art_line(80+i*20,78,80+i*20,96,line);
+    for (int row=0;row<3;row++)
+        for (int i=0;i<7;i++) {
+            int a=85+i*10+(i>1)*2+(i>3)*2+(i>5)*2, b=81+row*6, turn=i==4 ? wave(t+row*400,2600,2) : (i+row)%3-1;
+            if (i==2 || (i==5 && row==2)) {                       /* the switches of the mixer and the filter */
+                art_rect(a-2,b-1,4,3,row==1 ? coral : sky);
+                continue;
+            }
+            art_rect(a-2,b-1,4,3,cap);                        /* (round at this size: a block and a cap) */
+            art_rect(a-1,b-2,2,5,cap);
+            art_dot(a+turn/2,b-1,ink);
+        }
+    art_rect(156,79,2,2,t%900<450 ? coral : kumkum);              /* the lamp */
+    art_rect(75,99,90,17,edge);                                   /* the keyboard's box, its cheeks */
+    art_rect(76,100,88,15,walnut);
+    art_line(77,113,162,113,grain);
+    art_rect(79,101,8,11,panel);
+    art_rect(80,102,2,9,cap);
+    art_rect(84,102,2,9,cap);
+    art_rect(80,106-hit/4,2,2,ink);
+    art_rect(84,107,2,2,ink);
+    art_rect(88,101,73,11,ink);
+    for (int i=0;i<18;i++) {
+        art_rect(89+i*4,101,3,10,i==(x-89)/4 && t ? gold : ivory);
+        if (i%7!=2 && i%7!=6) art_rect(91+i*4,101,2,6,hair);
+    }
+    arm(103,70,88,82,x,103-hit/2,flesh);
+    arm(135,70,152,76,137,86+wave(t,2600,1),flesh);
 }
 
 static int gesture_beat(int meter,int jati,int beat)
@@ -662,27 +900,27 @@ static void tala_detail(int action,int phase,int beat)
     int lift=inflection(phase,100,8);
     int turn=action<0?8-inflection(phase,100,16):8;
     int width=turn<0?-turn:turn;
-    int x=29,y=178-lift;
-    cv_rect(0,154,48,40,ink);
-    cv_rect(0,154,48,1,gold);
-    cv_rect(47,154,1,40,bronze);
-    place(29,188,7,-6,5);
-    grow(188,7,5);
-    oval(x,189,24,3,plum);
-    art_rect(x-7,y+5,15,11,honey.skin);
+    int x=29,y=169-lift;
+    cv_rect(0,145,48,40,ink);
+    cv_rect(0,145,48,1,gold);
+    cv_rect(47,145,1,40,bronze);
+    place(29,179,7,-6,5);
+    grow(179,7,5);
+    oval(x,180,24,3,plum);
+    art_rect(x-7,y+5,15,11,flesh.skin);
     art_rect(x-8,y+10,17,3,gold);
     for (int i=0;i<4;i++) {
         int active=action==4-i;
         int dx=(i*7-10)*turn/8, top=y-21-(i==1?3:i==3?-4:0);
         if (active) top+=6-lift/2;
-        stroke(x+dx,y-5,x+dx,top,2,active?mint:honey.light);
-        oval(x+dx,top,2,2,active?mint:honey.light);
+        stroke(x+dx,y-5,x+dx,top,2,active?mint:flesh.light);
+        oval(x+dx,top,2,2,active?mint:flesh.light);
         if (active) oval(x+dx,top-6,3,3,mint);
     }
-    oval(x,y,3+width,10,turn<0?honey.light:honey.skin);
+    oval(x,y,3+width,10,turn<0?flesh.light:flesh.skin);
     int thumb=action>0?x+18-7*action:x-2*turn;
     int tip=action>0?y-15+lift/2:y-6;
-    stroke(x-turn,y+2,thumb,tip,2,honey.light);
+    stroke(x-turn,y+2,thumb,tip,2,flesh.light);
     oval(thumb,tip,2,2,silk);
     if (turn<0) {
         art_line(x-6,y-3,x+3,y+1,wood);
@@ -694,13 +932,13 @@ static void tala_detail(int action,int phase,int beat)
             art_line(x+s*16,y+8,x+s*23,y+10,gold);
         }
     char n[4];
-    ui_text(76,175,&FONT_B,pr_number(n,beat),gold,1);
+    ui_text(66,171,&FONT_XS,pr_number(n,beat),gold,1);
     const tala_t *t=tala_get(cm_now(CP_TALA));
     for (int i=0;i<t->aksharas;i++) {
-        int dx=146/t->aksharas, w=i==beat-1?8:t->kriya[i]==K_FINGER?4:6;
+        int dx=146/t->aksharas, w=i==beat-1?8:t->kriya[i]==K_FINGER?3:6;
         int u=163+(2*i+1-t->aksharas)*dx/2-w/2;
-        cv_rect(u,184-w/2,w,w,i==beat-1?gold:ivory);
-        if (t->kriya[i]==K_WAVE) cv_rect(u+2,186-w/2,w-4,w-4,ink);
+        cv_rect(u,179-w/2,w,w,i==beat-1?gold:ivory);
+        if (t->kriya[i]==K_WAVE) cv_rect(u+2,181-w/2,w-4,w-4,ink);
     }
 }
 
@@ -708,7 +946,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
 {
     static gesture_t note, percussion[4], cymbal;
     static const costume_t *const dress[]={&peacock,&lotus,&sapphire,&turmeric,&jasmine,&violet,&sapphire,&lotus,&peacock,
-        &peacock,&violet,&turmeric,&sapphire,&jasmine,&lotus,&peacock,&sapphire,&lotus,&violet,&peacock};
+        &peacock,&violet,&turmeric,&sapphire,&jasmine,&lotus,&peacock,&sapphire,&lotus,&violet,&peacock,&sapphire};
     int v=cm_get(CP_VOICE), paired=cm_has_violin(), temple_band=v==VX_NADASWARAM;
     int playing=st->playing || st->lead_src, active=st->swara>=0;
     int t=playing ? (int)(ui.last_draw%3600000u) : 0;
@@ -719,6 +957,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     int bend=active ? (int)(st->melody_cents-raga_cents(g,st->octave*g->n+st->swara)) : 0;
     int finger=active ? 2*st->swara+(bend>55)-(bend< -55) : 3;
 
+    flesh=*people[v].skin;
     int child=v==VX_SWARA_GIRL || v==VX_SWARA_BOY;
     int woman=v==VX_SWARA_WOMAN || v==VX_SWARA_GIRL || v==VX_ELECTRIC || v==VX_KEYS || v==VX_JALA || v==VX_VIOLA || v==VX_CHITRAVINA || v==VX_VEENA || v==VX_VIOLIN;
     int back=st->acc_swara>=0 && (!paired || cm_violin_level());
@@ -731,9 +970,10 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     int detail=beat && vx_singer(v);
     char num[8];
 
-    cv_begin(240,194,ink);
+    cv_begin(240,185,ink);
     place(0,0,8,0,0);
-    occasion=cm_get(CP_STAGE)==ST_CONCERT ? 1 : cm_get(CP_STAGE)==ST_CONCERT_RTP ? 2 : 0;
+    occasion=cm_get(CP_STAGE)==ST_CONCERT ? 1 : cm_get(CP_STAGE)>=ST_CONCERT_RTP ? 2 : 0;
+    garb_step(st,v);
     backdrop(t);
     place(120,32,9,0,5);
     perform(DRONE_SEAT,34);
@@ -741,7 +981,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         /* The ottu, second tavil and bronze cymbals behind the two reeds. */
         if (!(off&8)) {
             seated(63,32,0,0,turmeric,copper);
-            face(63,32,8,0,1,t%2971>2861,0,copper);
+            face(63,32,8,0,1,t%2971>2861,0,OTTU_,copper);
             pipe_pose(63,38,0,0,copper);
         }
         place(169,33,8,-6,0);
@@ -749,7 +989,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         perform(POT,33);
         if (!(off&2)) {
             seated(169,33,0,0,jasmine,honey);
-            face(169,33,8,0,-1,t%3800>3700,0,honey);
+            face(169,33,8,0,-1,t%3800>3700,0,TAVIL2_,honey);
             barrel(169,55,16,9,1);
             arm(160,46,153,48,152,53-hit[2],honey);
             arm(178,46,188,48,185,53-hit[3],honey);
@@ -788,7 +1028,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         /* nobody */
     } else if (paired || temple_band) {
         seated(203,82,1,paired,paired ? lotus : peacock,amber);
-        face(201,82,10,paired,-1,t%4020>3880,0,amber);
+        face(201,82,10,paired,-1,t%4020>3880,0,paired?FIDDLER_:REED2_,amber);
         if (paired)
             fiddle_pose(203,82,0,bow,back ? st->acc_swara : 1,amber);
         else
@@ -798,7 +1038,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     } else {
         /* The kanjira player occupies the right wing without a violin. */
         seated(202,83,1,0,sapphire,amber);
-        face(201,83,10,0,-1,t%3400>3290,0,amber);
+        face(201,83,10,0,-1,t%3400>3290,0,KANJIRA_,amber);
         oval(206,109,17,17,ink);
         oval(206,109,16,16,gold);
         oval(205,109,15,15,wood);
@@ -814,16 +1054,18 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
      * tests/stage_room_test.py checks that none reaches another player. */
     static const struct { int8_t wide, tall, right, down; } hold[VX_NLEAD]={
         [VX_VEENA]={8,8,1,34}, [VX_GUITAR]={8,9,2,29}, [VX_CHITRAVINA]={8,8,1,33}, [VX_JALA]={8,8,0,34},
-        [VX_HARMONIUM]={9,8,-5,33}, [VX_SLIDE]={9,8,1,33}, [VX_KEYS]={9,9,0,24}, [VX_FUSION]={10,9,0,24},
+        [VX_HARMONIUM]={9,8,-5,33}, [VX_SLIDE]={9,8,1,33}, [VX_KEYS]={9,9,0,24}, [VX_FUSION]={10,9,0,24}, [VX_SYNTH]={9,9,0,24},
         [VX_MANDOLIN]={11,10,-1,23}, [VX_SAX]={12,11,0,24}, [VX_VIOLIN]={11,11,1,20}, [VX_ELECTRIC]={11,11,1,20},
         [VX_VIOLA]={11,11,1,20}, [VX_NADASWARAM]={11,10,0,25}, [VX_FLUTE]={9,9,-4,26}};
     place(120,52,child?8:9,0,child?33:26);
     pose.child=child;
     perform(LEADER,52);
-    seated(120,52,3,woman,*dress[v],honey);
+    modern=v==VX_SYNTH;
+    seated(120,52,3,woman,*dress[v],flesh);
+    modern=0;
     int singing=vx_singer(v) && active;
     int mouth=singing ? ((st->syl=='R' || st->syl=='N')?1:2)+(ui.last_draw-show.onset<160) : 0;
-    face(120,52,child?18:17,woman,0,0,mouth,honey);
+    face(120,52,child?18:17,woman,0,0,mouth,v,flesh);
     if (hold[v].wide) {
         place(120,52,hold[v].wide,hold[v].right,hold[v].down);
         grow(52,hold[v].tall,hold[v].down);
@@ -832,6 +1074,9 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     switch (v) {
     case VX_KEYS: case VX_FUSION: case VX_HARMONIUM:
         keys_pose(v,finger,pluck,t);
+        break;
+    case VX_SYNTH:
+        synth_pose(finger,pluck,t);
         break;
     case VX_JALA: {
         int a=st->strikes&1;
@@ -845,7 +1090,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         }
         for (int i=0;i<2;i++) {
             int x=i ? 145 : 95, k=i==a ? finger/2-3 : (i ? 3 : -3);
-            arm(i ? 136 : 104,72,i ? 151 : 89,79,x,86,honey);
+            arm(i ? 136 : 104,72,i ? 151 : 89,79,x,86,flesh);
             stroke(x,86,120+11*k,105-k*k-(i==a ? pluck/2 : 10),1,sandal);
             art_line(x,85,120+11*k,104-k*k-(i==a ? pluck/2 : 10),silk);
         }
@@ -860,8 +1105,8 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         stroke(109,97,167,94,5,hair);
         for (int i=0;i<11;i++) art_rect(116+4*i,91,1,10,sandal);
         for (int i=0;i<4;i++) art_line(85,96+2*i,169,92+2*i,silk);
-        arm(105,71,88,80,94,97-pluck/2,honey);
-        arm(136,71,150,79,x,91,honey);
+        arm(105,71,88,80,94,97-pluck/2,flesh);
+        arm(136,71,150,79,x,91,flesh);
         stroke(x,89,x+2,101,2,sky);
         art_line(x-1,89,x+1,101,ivory);
         break;
@@ -869,7 +1114,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     case VX_VIOLA:
         oval(116,81,14,12,wood);
         oval(116,81,13,11,bronze);
-        fiddle_pose(120,54,1,active ? lead->bow/45 : -3,finger,honey);
+        fiddle_pose(120,54,1,active ? lead->bow/45 : -3,finger,flesh);
         break;
     case VX_MANDOLIN:
         oval(101,94,17,15,ink);
@@ -881,8 +1126,8 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         for (int i=0;i<5;i++) oval(153+2*i,68-i+(i%2 ? 5 : -3),1,1,gold);
         art_rect(99,88,4,13,ivory);
         for (int i=-2;i<=2;i+=2) art_line(92,98+i,159,67+i,silk);
-        arm(105,71,88,82,96+pluck/2,96-pluck/2,honey);
-        arm(136,71,149,92,129+finger,83-finger/2,honey);
+        arm(105,71,88,82,96+pluck/2,96-pluck/2,flesh);
+        arm(136,71,149,92,129+finger,83-finger/2,flesh);
         break;
     case VX_CHITRAVINA: {
         int x=145-finger*2;
@@ -895,8 +1140,8 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         for (int i=0;i<11;i++) oval(101+6*i,105,1,2,gold);
         oval(169,93,6,7,bronze);
         oval(168,92,3,4,gold);
-        arm(103,70,85,80,92+pluck/2,94-pluck/2,honey);
-        arm(136,71,151,82,x,90,honey);
+        arm(103,70,85,80,92+pluck/2,94-pluck/2,flesh);
+        arm(136,71,151,82,x,90,flesh);
         stroke(x-2,88,x+1,99,2,ivory);
         break;
     }
@@ -912,27 +1157,27 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         oval(143,83,9,4,bronze);
         oval(144,82,7,3,hair);
         for (int i=0;i<7;i++) oval(129-2*i,68+5*i,2,2,ivory);
-        arm(104,72,97,90,119,88+finger/4,honey);
-        arm(136,71,145,77,126,72+finger/3,honey);
+        arm(104,72,97,90,119,88+finger/4,flesh);
+        arm(136,71,145,77,126,72+finger/3,flesh);
         break;
     }
     case VX_VEENA: case VX_GUITAR:
         strings_pose(v==VX_GUITAR,finger,pluck);
         break;
     case VX_ELECTRIC: case VX_VIOLIN:
-        fiddle_pose(120,54,1,active ? lead->bow/49 : -3,finger,honey);
+        fiddle_pose(120,54,1,active ? lead->bow/49 : -3,finger,flesh);
         break;
     case VX_FLUTE: {
         int y=58;
-        arm(103,71,97,83,130,y+3,honey);
-        arm(137,71,153,81,149,y+4,honey);
+        arm(103,71,97,83,130,y+3,flesh);
+        arm(137,71,153,81,149,y+4,flesh);
         stroke(111,y,172,y+6,2,bronze);
         stroke(111,y-1,172,y+5,1,gold);
         for (int i=0;i<8;i++) {
             int x=127+4*i;
             art_rect(x,y+(x-111)/10,2,2,ink);
             if (i<3 || (i>3 && i<7))
-                art_rect(x,y-1-(finger==2*i ? 3 : 0),3,5,honey.light);
+                art_rect(x,y-1-(finger==2*i ? 3 : 0),3,5,flesh.light);
         }
         art_rect(164,y+2,3,5,kumkum);
         art_rect(169,y+2,2,5,kumkum);
@@ -944,15 +1189,15 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         int lift=show.live?(lead->lift+16)/32:0;
         int reach=thanks && lead->look<0?thanks/2:0;
         int answer=thanks && lead->look>0?thanks:0;
-        if (beat) singer_tala(120,52,gesture_beat(cm_now(CP_TALA),1,beat-1),st->tala_phase,honey);
-        else arm(104,71,94-reach,91-lift/3,87-reach,98-(answer?0:lift),honey);
+        if (beat) singer_tala(120,52,gesture_beat(cm_now(CP_TALA),1,beat-1),st->tala_phase,flesh);
+        else arm(104,71,94-reach,91-lift/3,87-reach,98-(answer?0:lift),flesh);
         int cue=answer?answer:beat?lift:0;
-        arm(136,71,149+answer/3,91-cue/3,153+answer/2,102-cue,honey);
+        arm(136,71,149+answer/3,91-cue/3,153+answer/2,102-cue,flesh);
         if (cue || (!beat && lift)) {
             int right=cue!=0, dir=right?1:-1;
             int x=right?153+answer/2:87-reach, y=right?102-cue:98-lift;
-            oval(x,y,5,3,honey.light);
-            for (int i=0;i<3;i++) art_line(x,y+i-1,x+dir*(8-i),y-4+2*i,honey.light);
+            oval(x,y,5,3,flesh.light);
+            for (int i=0;i<3;i++) art_line(x,y+i-1,x+dir*(8-i),y-4+2*i,flesh.light);
         }
         /* Vocal mic and boom. */
         art_rect(155,95,3,26,ink);
@@ -964,7 +1209,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
         break;
     }
     default:
-        pipe_pose(120,58,1,finger,honey);
+        pipe_pose(120,58,1,finger,flesh);
         break;
     }
     place(0,0,8,0,0);
@@ -987,11 +1232,13 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     } else if (beat) {
         num[0]=(char)('0'+beat%10); num[1]=0;
         if (beat>=10) { num[1]=num[0]; num[0]='1'; num[2]=0; }
-        ui_text(10,175,&FONT_B,num,beat==1 ? silk : gold,1);
+        ui_text(10,171,&FONT_XS,num,beat==1 ? silk : gold,1);
     }
     if (detail) return;
     if (st->playing)
-        beat_dots(st->aksharas>12?128:120,179,cm_now(CP_TALA),st->akshara,st->aksharas!=0);
-    else
-        ui_control(120,177,plat_ms()/3000%2?"^SEQ^ PRACTICE   ^FX^ SOUND   PRESS ^PLAY":"^ENV^ DRONE  ^LFO^ TALA  ^SCL^ RAGA  PRESS ^PLAY",1);
+        beat_dots(st->aksharas>12?128:120,173,cm_now(CP_TALA),st->akshara,st->aksharas!=0,1);
+    else {
+        cv_rect(0,168,240,16,ink);
+        ui_control(120,168,ui.paused?"PAUSED   ^PLAY^ GOES ON   HOLD ^PLAY^ ENDS":plat_ms()/3000%3==1?"^SEQ^ PRACTICE   ^FX^ SOUND   PRESS ^PLAY":plat_ms()/3000%3==2?"^REC^ RECORD   ^ARP^ SONGS   PRESS ^PLAY":"^ENV^ DRONE  ^LFO^ TALA  ^SCL^ RAGA  PRESS ^PLAY",1);
+    }
 }

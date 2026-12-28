@@ -32,7 +32,7 @@ typedef struct { const char *name; int length, start, action; } pr_cycle_t;
 static inline pr_cycle_t pr_cycle(int id, int jati, int beat)
 {
     pr_cycle_t c = {0};
-    if (id<TALA_N) {
+    if (id<TALA_N || id==TALA_ATA) {
         const tala_t *t=tala_get(id);
         c.name=t->name;
         c.length=t->aksharas;

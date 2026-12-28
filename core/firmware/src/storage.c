@@ -31,20 +31,20 @@ static int st_read(uint32_t off, void *dst, uint32_t n);
 static int st_erase(uint32_t off);
 static int st_prog(uint32_t off, const void *src, uint32_t n);
 
-static uint32_t st_crc32(const void *p, uint32_t n)   /* zlib CRC-32, 4 bits per step */
+static uint32_t st_crc_on(uint32_t c, const void *p, uint32_t n)   /* zlib CRC-32, 4 bits per step; c: so far, inverted */
 {
     static const uint32_t T[16] = {
         0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
         0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
     const uint8_t *b = p;
-    uint32_t c = 0xFFFFFFFFu;
     while (n--) {
         c ^= *b++;
         c = (c >> 4) ^ T[c & 15u];
         c = (c >> 4) ^ T[c & 15u];
     }
-    return ~c;
+    return c;
 }
+static uint32_t st_crc32(const void *p, uint32_t n) { return ~st_crc_on(0xFFFFFFFFu, p, n); }
 
 static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
 {
@@ -211,4 +211,150 @@ static int st_tail_add(uint32_t obj, uint32_t v)   /* v: 0..32767; 0 = kept, els
     if (st_tail(obj, &base, &used, 0) == -2 || used >= ST_TAIL_N)
         return -1;
     return st_prog(base + used * 4u, &w, 4u);
+}
+
+/* Songs: PLAT_SONGS places share ST_BLOCKS sectors, each song in as many as it needs, wherever they are free: its header in
+ * the lowest, the song after it from ST_PAYLOAD_OFF on, through the others in order. A song goes to sectors no other uses, its header last,
+ * and only then does its place's old one go: a power cut at any moment leaves every other song whole. */
+#define ST_SONG_MAGIC 0x474E5353u              /* "SSNG" */
+#define ST_SONG_AT 0xA1000u
+#define ST_BLOCKS 42
+typedef struct { st_hdr_t h; uint8_t map[6], rsv[2]; uint32_t crc; } st_song_hdr_t;   /* h.type 0: the first version's, two sectors, no map */
+static struct { uint32_t seq, info, secs; uint8_t map[6]; } st_song[PLAT_SONGS];      /* each place's sectors, a bit each; none: empty */
+static uint8_t st_song_read;
+static uint32_t st_block(int block) { return ST_SONG_AT + (uint32_t)block * ST_SECTOR; }
+static int st_in(const uint8_t map[6], int block) { return map[block / 8] >> (block % 8) & 1; }
+static int st_nth(const uint8_t map[6], int n)     /* its n-th sector, -1: it has fewer */
+{
+    for (int b = 0; b < ST_BLOCKS; b++) if (st_in(map, b) && !n--) return b;
+    return -1;
+}
+static int st_song_blocks(int place)
+{
+    int n = 0;
+    for (int b = 0; b < ST_BLOCKS; b++) n += st_in(st_song[place].map, b);
+    return n;
+}
+static int st_song_head(int block, st_song_hdr_t *h)
+{
+    if (st_read(st_block(block), h, sizeof *h) || h->h.magic != ST_SONG_MAGIC || h->h.slot >= PLAT_SONGS || h->h.len > PLAT_SONG_MAX ||
+        h->h.hcrc != st_crc32(&h->h, sizeof h->h - 4u)) return -1;
+    if (!h->h.type) {
+        if (block & 1 || h->h.len > 2u * ST_SECTOR - ST_PAYLOAD_OFF) return -1;
+        for (int i = 0; i < 6; i++) h->map[i] = 0;
+        h->map[block / 8] = (uint8_t)(3u << (block % 8));
+        return 0;
+    }
+    return h->crc != st_crc32(h, sizeof *h - 4u) || st_nth(h->map, 0) != block || st_nth(h->map, PLAT_SONG_BLOCKS(h->h.len) - 1) < 0;
+}
+static int st_songs_gone(int place, int keep)   /* every header of that place's (-1: all places') but keep's: its first word to 0,
+                                                * no erase. All of them, for one that a power cut left behind would come back */
+{
+    st_song_hdr_t h;
+    int rc = 0;
+    for (int b = 0; b < ST_BLOCKS; b++)
+        if (b != keep && !st_song_head(b, &h) && (place < 0 || h.h.slot == place)) {
+            st_buf[0] = st_buf[1] = st_buf[2] = st_buf[3] = 0;
+            rc |= st_prog(st_block(b), st_buf, 4u);
+        }
+    return rc;
+}
+static void st_songs(void)
+{
+    st_song_hdr_t h;
+    if (st_song_read) return;
+    st_song_read = 1;
+    for (int i = 0; i < PLAT_SONGS; i++) for (int k = 0; k < 6; k++) st_song[i].map[k] = 0;
+    for (int b = 0; b < ST_BLOCKS; b++) {
+        if (st_song_head(b, &h) || (st_nth(st_song[h.h.slot].map, 0) >= 0 && (int32_t)(h.h.seq - st_song[h.h.slot].seq) < 0)) continue;
+        for (int k = 0; k < 6; k++) st_song[h.h.slot].map[k] = h.map[k];
+        st_song[h.h.slot].seq = h.h.seq, st_song[h.h.slot].info = h.h.rsv[0], st_song[h.h.slot].secs = h.h.rsv[1];
+    }
+}
+static int st_songs_free(uint8_t map[6])       /* the sectors no song uses, and how many */
+{
+    int n = 0;
+    st_songs();
+    for (int k = 0; k < 6; k++) map[k] = 0;
+    for (int b = 0; b < ST_BLOCKS; b++) {
+        int used = 0;
+        for (int i = 0; i < PLAT_SONGS; i++) used |= st_in(st_song[i].map, b);
+        if (!used) map[b / 8] |= (uint8_t)(1u << (b % 8)), n++;
+    }
+    return n;
+}
+/* the song's bytes from off on, n of them in one page or one sector */
+static uint32_t st_song_off(const uint8_t map[6], uint32_t off)
+{
+    off += ST_PAYLOAD_OFF;
+    return st_block(st_nth(map, (int)(off / ST_SECTOR))) + off % ST_SECTOR;
+}
+static int st_song_load(int place, void *dst, uint32_t max)      /* its bytes, -1: none, or damaged */
+{
+    st_song_hdr_t h;
+    st_songs();
+    int first = (unsigned)place < PLAT_SONGS ? st_nth(st_song[place].map, 0) : -1;
+    if (first < 0 || st_song_head(first, &h) || h.h.len > max) return -1;
+    for (uint32_t off = 0; off < h.h.len; off += 256u)
+        if (st_read(st_song_off(h.map, off), (uint8_t *)dst + off, h.h.len - off > 256u ? 256u : h.h.len - off)) return -1;
+    return st_crc32(dst, h.h.len) == h.h.crc ? (int)h.h.len : -1;
+}
+static int st_song_drop(int place)
+{
+    st_songs();
+    if ((unsigned)place >= PLAT_SONGS) return -1;
+    int rc = st_songs_gone(place, -1);
+    if (!rc) for (int k = 0; k < 6; k++) st_song[place].map[k] = 0;
+    return rc;
+}
+static int st_song_save(int place, uint32_t info, uint32_t secs, const void *const part[3], const uint32_t size[3])
+{
+    st_song_hdr_t h, chk;
+    uint32_t len = size[0] + size[1] + size[2], off, k = 0, at = 0, i;
+    uint8_t room[6];
+    int need = PLAT_SONG_BLOCKS(len), n, b, rc;
+    if ((unsigned)place >= PLAT_SONGS || len > PLAT_SONG_MAX) return -1;
+    if (st_songs_free(room) < need) return -1;
+    for (b = n = 0; b < ST_BLOCKS; b++)
+        if (st_in(room, b) && ++n > need) room[b / 8] &= (uint8_t)~(1u << (b % 8));
+    for (n = 0; n < need; n++) if ((rc = st_erase(st_block(st_nth(room, n)))) != 0) return rc;
+    h.h.crc = 0xFFFFFFFFu;
+    for (off = 0; off < len; off += 256u) {
+        uint32_t m = len - off > 256u ? 256u : len - off;
+        for (i = 0; i < m; i++) {              /* (through RAM, a page at a time) */
+            while (at == size[k]) k++, at = 0;
+            st_buf[i] = ((const uint8_t *)part[k])[at++];
+        }
+        h.h.crc = st_crc_on(h.h.crc, st_buf, m);
+        if ((rc = st_prog(st_song_off(room, off), st_buf, m)) != 0) return rc;
+    }
+    h.h.magic = ST_SONG_MAGIC;
+    h.h.type = 1;
+    h.h.slot = (uint16_t)place;
+    h.h.seq = st_song[place].seq + 1u;
+    h.h.len = len;
+    h.h.crc = ~h.h.crc;
+    h.h.rsv[0] = info, h.h.rsv[1] = secs;
+    for (off = 0, k = 0xFFFFFFFFu; off < len; off += 256u) {     /* read back before its header makes it the song */
+        uint32_t m = len - off > 256u ? 256u : len - off;
+        if (st_read(st_song_off(room, off), st_buf, m)) return PLAT_STORE_READ_ERROR;
+        k = st_crc_on(k, st_buf, m);
+    }
+    if (~k != h.h.crc) return -7;
+    h.h.hcrc = st_crc32(&h.h, sizeof h.h - 4u);
+    for (i = 0; i < 6; i++) h.map[i] = room[i];
+    h.rsv[0] = h.rsv[1] = 0xFF;
+    h.crc = st_crc32(&h, sizeof h - 4u);
+    b = st_nth(room, 0);
+    if ((rc = st_prog(st_block(b), &h, sizeof h)) != 0) return rc;
+    if (st_song_head(b, &chk) || chk.h.seq != h.h.seq) return -7;
+    st_songs_gone(place, b);                   /* (the old one: it lost to the new already) */
+    for (i = 0; i < 6; i++) st_song[place].map[i] = room[i];
+    st_song[place].seq = h.h.seq, st_song[place].info = info, st_song[place].secs = secs;
+    return 0;
+}
+static int st_songs_clear(void)            /* all of them */
+{
+    st_song_read = 0;
+    return st_songs_gone(-1, -1);
 }

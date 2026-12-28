@@ -79,6 +79,30 @@ int main(int argc, char **argv)
     static const struct { int b; const char *n; } P[] = {{FM1_FX, "FX"}, {FM1_SEL, "SEL"}, {FM1_EDIT, "EDIT"}, {FM1_LFO, "LFO"},
         {FM1_GLO, "GLO"}, {FM1_ARP, "ARP"}, {FM1_SEQ, "SEQ"}, {FM1_REC, "REC"}};
     for (unsigned i = 0; i < sizeof P / sizeof *P; i++) { tap(FM1_HOME); tap(P[i].b); run_ms(60); show(P[i].n); }
+    /* REC above began a song: SAVE keeps it, through a power-on and through a backup */
+    int plat_song(int place, uint32_t *info, uint32_t *secs);
+    uint32_t info, secs, r0 = fm1_flash_rev();
+    tap(FM1_SAVE);
+    run_ms(3000);
+    CHECK(fm1_flash_rev() != r0 && plat_song(0, &info, &secs));
+    static uint8_t kept[FM1_SAVE_SIZE];
+    fm1_save(kept);
+    memset(fm1_flash(), 0xFF, FM1_FLASH_SIZE);
+    fm1_boot(1);
+    run_ms(100);
+    CHECK(!plat_song(0, &info, &secs));
+    CHECK(fm1_load(kept, sizeof kept));
+    fm1_boot(1);
+    run_ms(100);
+    CHECK(plat_song(0, &info, &secs));
+    /* a backup from before the songs is still taken, and leaves them */
+    static uint8_t old[4 + 14 * 4096];
+    memcpy(old, kept, sizeof old);
+    old[3] = '1';
+    CHECK(fm1_load(old, sizeof old));
+    fm1_boot(1);
+    run_ms(100);
+    CHECK(plat_song(0, &info, &secs));
     /* SAVE, then a new power-on from the same flash */
     tap(FM1_HOME);
     fm1_enc_options(FM1_K1, &at);

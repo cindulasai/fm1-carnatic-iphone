@@ -16,6 +16,8 @@
 #define TALA_TPA 12                       /* ticks an akshara */
 #define TALA_MAXA 16                      /* aksharas a cycle, at most */
 enum { TALA_ADI, TALA_RUPAKA, TALA_MISRA_CHAPU, TALA_KHANDA_CHAPU, TALA_MISRA_JHAMPA, TALA_KHANDA_TRIPUTA, TALA_ADI2 };
+#define TALA_ATA 15                       /* khanda jati ata: a varnam's own tala, never chosen by the knob (beyond the
+                                           * practice metronome's numbers, practice.h) */
 enum { K_BEAT, K_FINGER, K_WAVE };        /* the kriya: how a listener counts each akshara */
 
 typedef struct {
@@ -23,7 +25,7 @@ typedef struct {
     uint8_t aksharas;
     uint8_t gati;                         /* matras an akshara */
     uint8_t nangas;
-    uint8_t anga[3];                      /* aksharas in each anga */
+    uint8_t anga[4];                      /* aksharas in each anga */
     uint8_t kriya[TALA_MAXA];
 } tala_t;
 
@@ -36,7 +38,7 @@ typedef struct {
 enum { TL_MRIDANGAM, TL_GHATAM, TL_KANJIRA, TL_NPLAYER,   /* the tani's players */
        TL_TAVIL = TL_NPLAYER, TL_TALAM };                 /* the periya melam's (voices.h VX_TV_*, VX_TL_*) */
 
-const tala_t *tala_get(int t);            /* t clamped to 0..TALA_N-1 */
+const tala_t *tala_get(int t);            /* TALA_ATA, or t clamped to 0..TALA_N-1 */
 int tala_cycle_ticks(const tala_t *t);    /* aksharas * TALA_TPA */
 int tala_matra_ticks(const tala_t *t);    /* TALA_TPA / gati */
 int tala_is_bass(int stroke);             /* the stroke sounds the left head (or both) */
