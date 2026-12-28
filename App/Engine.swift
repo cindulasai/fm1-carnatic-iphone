@@ -203,7 +203,7 @@ enum Enc { static let stage = 0, tala = 1, raga = 2, k1 = 3, k2 = 4, k3 = 5, k4 
 
   // MARK: backups: the same file on every device
 
-  nonisolated static let backupBytes = 4 + 14 * 4096
+  nonisolated static let backupBytes = 4 + 56 * 4096
 
   func backup() -> Data? {
     var data = Data(count: Self.backupBytes)
