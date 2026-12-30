@@ -34,14 +34,14 @@ static void classroom(int turn,int action,int phase,int degree,int beat)
         place(0,0,8,0,0);
     }
     if (turn>=0) {
-        cv_rect(88,37,64,21,ink);
-        ui_text(120,40,&FONT_XS,turn?"YOUR TURN":"LISTEN",turn?mint:gold,1);
+        cv_rect(80,37,80,21,ink);
+        ui_text(120,39,&FONT_B,turn?"YOUR TURN":"LISTEN",turn?mint:gold,1);
     }
     if (beat) {
         char b[12];
         oval(120,80,16,15,turn?mint:gold);
         oval(120,80,14,13,ink);
-        ui_text(120,71,&FONT_B,pr_number(b,beat),ivory,1);
+        ui_text(120,71,&FONT_B,pr_number(b,beat),white,1);
     } else {
         flower(120,76,gold);
     }
@@ -62,39 +62,39 @@ static void menu_draw(void)
     static const char *const help[]={"TUNE THE SECOND NOTE TO THE FIRST","WHICH SWARA DID YOU HEAR?",
         "SWARA PATTERNS IN THE SEVEN TALAS","FIRST SONGS, LINE BY LINE","WHICH RAGA IS THIS?",
         "HIGH AND LOW REGISTERS","SIX IDEAS FOR YOUR OWN SWARAS","YOUR RESULTS SO FAR",
-        "LISTEN, THEN SING OR PLAY IT BACK","FIND THE NOTE LEFT OUT","THE SAME PHRASE, PLAIN AND ORNAMENTED",
+        "LISTEN, THEN SING OR PLAY IT BACK","FIND THE NOTE LEFT OUT","A PHRASE, PLAIN AND ORNAMENTED",
         "A GUIDED SESSION, 5 TO 30 MINUTES","TWO SWARAJATIS, LINE BY LINE","VARNAMS, LINE BY LINE",
         "A RAGA'S NOTES, REST NOTES, PHRASES","TWO NEAR RAGAS, SIDE BY SIDE","QUESTIONS THAT FOLLOW YOUR LEVEL",
         "TAP THE CLOSING PATTERN BACK","ONE ORNAMENT AT A TIME","HOW AN IDEA GROWS",
         "KEEP THE BEAT IN 42 TALAS","THANKS AND CREDITS","CLEAR SAVED SETTINGS","THE FIRST LESSONS, STEP BY STEP",
-        "TOUCH ANYTHING, SEE WHAT IT DOES"};
+        "TOUCH ANYTHING, SEE WHAT IT DOES","WHAT YOU HEAR AND PLAY MOST"};
     char a[12];
     int row,g=group_of(studio.mode,&row),first=1;                /* (HELP has no number) */
     for (int i=1;i<g;i++) first+=groups[i].n;
     cv_begin(240,194,ink);
     cv_rect(0,0,240,30,plum);
-    ui_text(28,9,&FONT_XS,"< OCT -",gold,1);
-    ui_text(120,5,&FONT_B,groups[g].name,silk,1);
-    ui_text(212,9,&FONT_XS,"OCT + >",gold,1);
+    ui_text(5,7,&FONT_B,"< OCT -",gold,0);
+    ui_text(235-text_w(&FONT_B,"OCT + >"),7,&FONT_B,"OCT + >",gold,0);
+    ui_text(120,3,&FONT_M,groups[g].name,white,1);
     for (int i=0;i<groups[g].n;i++) {
         int y=35+22*i;
-        if (i==row) cv_rect(6,y,228,21,ivory);
-        ui_text(24,y+5,&FONT_XS,g?pr_number(a,first+i):"?",i==row?bronze:sandal,1);
-        ui_text(44,y+3,&FONT_S,courses[groups[g].at[i]],i==row?ink:silk,0);
+        if (i==row) cv_rect(6,y,228,21,white);
+        ui_text(24,y+3,&FONT_B,g?pr_number(a,first+i):"?",i==row?bronze:gold,1);
+        ui_text(44,y,&FONT_C,courses[groups[g].at[i]],i==row?ink:white,0);
     }
     if (g==GROUPS-1) {
         int total=journey_total();
-        ui_text(24,116,&FONT_XS,"LEVEL",sandal,0);
-        ui_text(110,116,&FONT_XS,level_name[journey_level(total)],gold,0);
-        ui_text(24,134,&FONT_XS,"FLOWERS",sandal,0);
-        ui_text(110,134,&FONT_XS,pr_number(a,total),mint,0);
-        ui_text(24,152,&FONT_XS,"REVISE NEXT",sandal,0);
-        ui_text(110,152,&FONT_XS,courses[journey_revise()],mint,0);
+        ui_text(24,132,&FONT_XS,"LEVEL",gold,0);
+        ui_text(110,132,&FONT_XS,level_name[journey_level(total)],gold,0);
+        ui_text(24,150,&FONT_XS,"FLOWERS",gold,0);
+        ui_text(110,150,&FONT_XS,pr_number(a,total),mint,0);
+        ui_text(24,168,&FONT_XS,"REVISE NEXT",gold,0);
+        ui_text(110,168,&FONT_XS,courses[journey_revise()],mint,0);
     }
     cv_blit(0,0);
     cv_begin(240,46,ink);
-    ui_text(120,4,&FONT_XS,help[studio.mode],mint,1);
-    ui_text(120,27,&FONT_XS,"SELECT CHOOSE    PLAY OPEN",gold,1);
+    ui_fit(120,3,18,236,help[studio.mode],white,1);
+    ui_text(120,26,&FONT_B,"SELECT CHOOSE    PLAY OPEN",gold,1);
     cv_blit(0,194);
 }
 static void studio_draw(void)
@@ -105,6 +105,7 @@ static void studio_draw(void)
     if (studio.page==1) { menu_draw(); return; }
     if (studio.page==3) { about_draw(); return; }
     if (studio.page==4) { reset_draw(); return; }
+    if (studio.page==7) { music_draw(); return; }
     if (studio.page==6) { help_draw(); return; }
     if (studio.page==2 && m>=ECHO) { coach_draw(); return; }
     char a[12];
@@ -129,21 +130,18 @@ static void studio_draw(void)
         classroom(echo,gesture_beat(d.meter,d.jati,beat),phase,d.notes[pos],beat+1);
     }
     cv_rect(0,0,240,24,plum);
-    guide_line(1,courses[m],silk);
-    if (stage==157 && m!=IDENTIFY) raga_number(studio.id,21,4,mint);
+    ui_text(120,1,&FONT_C,courses[m],white,1);
+    if (stage==157 && m!=IDENTIFY) title_number(studio.id,24);
     if (stage==157) {
         char voice[24];
         voice_label(voice,sizeof voice,0);
-        on_mat(120,124,voice,ivory);
+        on_mat(120,124,voice,white);
         cv_rect(0,140,240,17,ink);
         if (!quiz(m)) {
-            ui_text(56,141,&FONT_XS,m==GEETHAM?songs[s].name:
-                    m==OCTAVES?(s<5?"UPPER":"LOWER"):c.name,silk,1);
-            ui_text(174,141,&FONT_XS,g->name,mint,1);
-            if (m!=ALANKARA) ui_text(120,105,&FONT_XS,c.name,ivory,1);
+            two_names(140,m==GEETHAM?songs[s].name:m==OCTAVES?(s<5?"UPPER":"LOWER"):c.name,g->name);
+            if (m!=ALANKARA) ui_text(120,105,&FONT_XS,c.name,white,1);
         } else if (m==EAR) {
-            ui_text(45,141,&FONT_XS,"PRESETS RAGA",gold,1);
-            ui_text(160,141,&FONT_XS,g->name,mint,1);
+            two_names(140,"PRESETS",g->name);
         }
     }
     cv_blit(0,0);
@@ -151,15 +149,15 @@ static void studio_draw(void)
     if (m==PROGRESS) {
         for (int i=0;i<3;i++) {
             int y=i*16;
-            ui_text(6,y,&FONT_XS,courses[i==2?IDENTIFY:i],ivory,0);
+            ui_text(6,y,&FONT_XS,courses[i==2?IDENTIFY:i],white,0);
             ui_text(151,y,&FONT_XS,pr_number(a,record.right[i]),mint,1);
-            ui_text(179,y,&FONT_XS,"/",sandal,1);
-            ui_text(208,y,&FONT_XS,pr_number(a,record.tries[i]),silk,1);
+            ui_text(179,y,&FONT_XS,"/",cream,1);
+            ui_text(208,y,&FONT_XS,pr_number(a,record.tries[i]),white,1);
         }
         cv_rect(0,49,240,1,gold);
         for (int i=ALANKARA,j=0;i<PROGRESS;i++) if (!quiz(i)) {
             int y=51+j++*12;
-            ui_text(5,y,&FONT_XS,courses[i],ivory,0);
+            ui_text(5,y,&FONT_XS,courses[i],white,0);
             for (int k=0;k<drill_sets(i);k++)
                 cv_rect(114+(drill_sets(i)>10?11:12)*k,y+2,9,9,*rec_mark(i,k)?mint:plum);
         }
@@ -176,12 +174,12 @@ static void studio_draw(void)
             for (int i=0;i<(m==EAR?8:3);i++) {
                 int x=m==EAR?60*(i%4):0,y=m==EAR?25*(i/4):17*i;
                 int active=i==studio.guess, right=answer && i==studio.target;
-                uint16_t fg=right || active?ink:ivory;
+                uint16_t fg=right || active?ink:white;
                 cv_rect(x+1,y,m==EAR?58:238,m==EAR?23:16,right?mint:active?gold:plum);
                 if (m==EAR) ui_text(x+30,y+4,&FONT_XS,i==7?"HIGH SA":raga_swara_name(g,i),fg,1);
                 else {
-                    raga_number(studio.choices[i],27,y+1,fg);
-                    ui_text(141,y+1,&FONT_XS,raga_get(studio.choices[i])->name,fg,1);
+                    raga_number(studio.choices[i],27,y,fg);
+                    ui_text(141,y,&FONT_B,raga_get(studio.choices[i])->name,fg,1);
                 }
             }
         }
@@ -201,23 +199,23 @@ static void studio_draw(void)
         for (int i=0;i<c.length;i++)
             cv_rect(4+i*232/c.length,40,232/c.length-2,4,i==beat?mint:pr_cycle(d.meter,d.jati,i).start?gold:wood);
         ui_text(4,46,&FONT_XS,m==KALPANA?prompts[s]:m==GEETHAM?"ALGO SONG   SELECT LINE":
-                "ALGO SET   SELECT LINE",sandal,0);
+                "ALGO SET   SELECT LINE",cream,0);
         if (m==KALPANA) {
-            ui_text(164,46,&FONT_XS,"ALGO",sandal,1);
-            ui_text(198,46,&FONT_XS,pr_number(a,s+1),silk,1);
-            ui_text(214,46,&FONT_XS,"/ 6",sandal,1);
+            ui_text(164,46,&FONT_XS,"ALGO",cream,1);
+            ui_text(198,46,&FONT_XS,pr_number(a,s+1),white,1);
+            ui_text(214,46,&FONT_XS,"/ 6",cream,1);
         } else {
-            ui_text(166,46,&FONT_XS,"LINE",sandal,1);
-            ui_text(190,46,&FONT_XS,pr_number(a,row+1),silk,1);
-            ui_text(202,46,&FONT_XS,"/",sandal,1);
-            ui_text(216,46,&FONT_XS,pr_number(a,drill_rows(m,s)),silk,1);
+            ui_text(166,46,&FONT_XS,"LINE",cream,1);
+            ui_text(190,46,&FONT_XS,pr_number(a,row+1),white,1);
+            ui_text(202,46,&FONT_XS,"/",cream,1);
+            ui_text(216,46,&FONT_XS,pr_number(a,drill_rows(m,s)),white,1);
         }
         ui_text(99,65,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):
                 studio.flow?"PRESETS RAGA   K3 AUTO   K1 BPM":"PRESETS RAGA   K3 LOOP   K1 BPM",gold,1);
-        ui_text(214,65,&FONT_XS,pr_number(a,studio.bpm),silk,1);
+        ui_text(214,65,&FONT_XS,pr_number(a,studio.bpm),white,1);
     }
     if (m==PROGRESS || quiz(m))
         ui_text(120,m==PROGRESS?101:68,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):
-                m==PROGRESS?"SEQ BACK    PLAY RESET    HOME EXIT":tempo_shown(studio.bpm,"ALGO REPLAY   K4 TONE   SEQ BACK"),mint,1);
+                m==PROGRESS?"SEQ BACK    PLAY RESET    HOME EXIT":tempo_shown(studio.bpm,"ALGO REPLAY   K4 TONE   SEQ BACK"),white,1);
     cv_blit(0,stage);
 }

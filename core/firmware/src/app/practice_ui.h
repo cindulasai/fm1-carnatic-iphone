@@ -26,16 +26,16 @@ static void practice_draw(void)
     cv_begin(240,120,ink);
     place(0,0,8,0,0);
     cv_rect(0,0,240,24,plum);
-    ui_text(120,2,&FONT_S,layers&PR_PAUSE?"PAUSED":!page && analog?"ANALOG TANPURA":p->title,silk,1);
+    ui_text(120,2,&FONT_S,layers&PR_PAUSE?"PAUSED":!page && analog?"ANALOG TANPURA":p->title,white,1);
     if (tala_focus) {
-        ui_text(120,29,&FONT_S,c.name,ivory,1);
+        ui_text(120,29,&FONT_S,c.name,white,1);
         ui_text(91,62,&FONT_M,pr_number(v,beat+1),gold,1);
         ui_text(143,53,&FONT_S,actions[c.action],mint,1);
         if (id>=TALA_N) {
-            ui_text(133,77,&FONT_XS,"ALGO JATI",sandal,1);
+            ui_text(133,77,&FONT_XS,"ALGO JATI",cream,1);
             ui_text(182,76,&FONT_XS,pr_number(v,pr_laghu(j)),gold,1);
         } else {
-            ui_text(132,77,&FONT_XS,"PULSE",sandal,1);
+            ui_text(132,77,&FONT_XS,"PULSE",cream,1);
             ui_text(168,77,&FONT_XS,pr_number(v,pr_meter.sub+1),gold,1);
         }
         int step=222/c.length;
@@ -62,13 +62,13 @@ static void practice_draw(void)
             drone_player(&st,t);
             place(0,0,8,0,0);
         }
-        ui_text(173,32,&FONT_M,notes[pr_get(PR_PITCH)],ivory,1);
+        ui_text(173,32,&FONT_M,notes[pr_get(PR_PITCH)],white,1);
         int hz=(int)(1308.1278f*fm_exp2f((pr_get(PR_PITCH)-5+pr_get(PR_FINE)*.01f)/12)+.5f);
         pr_number(v,hz/10);
         int k=hz>=1000?3:2;
         v[k++]='.'; v[k++]='0'+hz%10; v[k++]=' '; v[k++]='H'; v[k++]='Z'; v[k]=0;
         ui_text(173,60,&FONT_B,v,mint,1);
-        ui_text(173,83,&FONT_XS,"ALGO FIRST",sandal,1);
+        ui_text(173,83,&FONT_XS,"ALGO FIRST",cream,1);
         ui_text(173,97,&FONT_B,first[pr_get(PR_FIRST)],gold,1);
     }
     cv_blit(0,0);
@@ -79,14 +79,14 @@ static void practice_draw(void)
     }
     cv_begin(240,120,ink);
     if (page==1) cm_tone_text(TN_CHAR,v,sizeof v);
-    if (page==1) ui_text(70,2,&FONT_XS,"PRESETS",sandal,1);
+    if (page==1) ui_text(70,2,&FONT_XS,"PRESETS",cream,1);
     ui_text(page==1?153:120,2,&FONT_XS,page==1?v:page==6?"USE STRINGS IN CONCERT":tala_focus?
-        "PRESETS TALA":box?"PRESETS  TANPURA / ANALOG":"PRESETS  TO SHRUTI BOX",silk,1);
+        "PRESETS TALA":box?"PRESETS  TANPURA / ANALOG":"PRESETS  TO SHRUTI BOX",white,1);
     for (int i=0;i<4;i++) {
         int key=panel_knob(i), x=30+60*i;
         if (page!=1 && key<0) continue;
         cv_rect(x-28,20,56,47,i==0?pine:curl);
-        ui_text(x,24,&FONT_XS,p->label[i],silk,1);
+        ui_text(x,24,&FONT_XS,p->label[i],white,1);
         int value=page==1?cm_tone_get(TN_K1+i):pr_get(key);
         const char *s=pr_number(v,value);
         if (page!=1) {
@@ -97,10 +97,10 @@ static void practice_draw(void)
             if (key==PR_CLICK) s=clicks[value];
             if (key==PR_LINK) s=value?"ON":"OFF";
         }
-        ui_text(x,41,text_w(&FONT_S,s)>53?&FONT_B:&FONT_S,s,ivory,1);
+        ui_text(x,41,text_w(&FONT_S,s)>53?&FONT_B:&FONT_S,s,white,1);
     }
     ui_text(120,76,&FONT_XS,pr_at[panel_kind()].page?"FX  BACK       SELECT  MORE":
-        pr_at[panel_kind()].last>1?"FX  LAST PAGE  SELECT  MORE":"FX  TONE       SELECT  MORE",mint,1);
+        pr_at[panel_kind()].last>1?"FX  LAST PAGE  SELECT  MORE":"FX  TONE       SELECT  MORE",white,1);
     ui_text(120,98,&FONT_XS,(layers&3)==3?(tala_focus?"SCL  DRONE     HOME  EXIT":"SCL  TALAM     HOME  EXIT"):
             tala_focus?"ENV  ADD DRONE    HOME  EXIT":"LFO  ADD TALAM    HOME  EXIT",gold,1);
     message_box(30);

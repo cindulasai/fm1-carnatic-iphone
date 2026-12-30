@@ -4,7 +4,7 @@ static void study_index(int x,int value,int count)
     char pair[]="00/00";
     pair[0]+=value/10; pair[1]+=value%10;
     pair[3]+=count/10; pair[4]+=count%10;
-    ui_text(x,14,&FONT_S,pair,silk,1);
+    ui_text(x,14,&FONT_S,pair,white,1);
 }
 
 /* Right hand viewed from above the lap. The thumb changes sides on
@@ -74,7 +74,7 @@ static void book_line(const raga_t *g,int ex,int row,int pos,int done,uint16_t c
             ui_text(x,86,&FONT_C,mark,ink,1);
             if (!held && (notes[j]<0 || notes[j]>=g->n)) oval(x,notes[j]>=g->n?82:112,2,2,ink);
             if (active) {
-                ui_text(179,51,&FONT_C,raga_phrase_name(g,notes,8,j),silk,1);
+                ui_text(179,51,&FONT_C,raga_phrase_name(g,notes,8,j),white,1);
                 if (held) ui_text(219,55,&FONT_XS,"HOLD",mint,1);
             }
         }
@@ -98,30 +98,30 @@ static void study_draw(void)
 
     cv_begin(240,120,ink);
     cv_rect(0,0,240,35,plum);
-    ui_text(40,1,&FONT_XS,"OCT - / +",sandal,1);
-    ui_text(120,1,&FONT_XS,"ALGO SET",sandal,1);
-    ui_text(200,1,&FONT_XS,"SELECT LINE",sandal,1);
-    ui_text(40,14,&FONT_S,subjects[study.mode],silk,1);
+    ui_text(40,1,&FONT_XS,"OCT - / +",cream,1);
+    ui_text(120,1,&FONT_XS,"ALGO SET",cream,1);
+    ui_text(200,1,&FONT_XS,"SELECT LINE",cream,1);
+    ui_text(40,14,&FONT_S,subjects[study.mode],white,1);
     study_index(120,ex+1,school_sets(g,study_series()));
     study_index(200,row/2+1,n/2);
-    ui_text(120,36,text_w(&FONT_B,g->name)>145?&FONT_XS:&FONT_B,g->name,mint,1);
-    raga_number(study_id(),21,36,mint);
+    ui_text(120,36,text_w(&FONT_B,g->name)>145?&FONT_XS:&FONT_B,g->name,white,1);
+    raga_number(study_id(),21,36,white);
     ui_text(74,53,&FONT_S,done?"DONE":answer?"YOUR TURN":"LISTEN",done?mint:color,1);
     book_line(g,ex,row,step%16,done,color);
     cv_blit(0,0);
     cv_begin(240,120,ink);
     if (!done) study_hand(gesture_beat(TALA_ADI,1,beat),cm_school_phase(),color);
     else ui_text(38,24,&FONT_B,"REPLAY",mint,1);
-    ui_text(97,2,&FONT_B,"ADI",ivory,1);
+    ui_text(97,2,&FONT_B,"ADI",white,1);
     for (int i=0;i<8;i++) {
         int x=85+i*19+(i>=4?5:0)+(i>=6?5:0);
         if (!done && i==beat) oval(x,44,9,10,color);
-        ui_text(x,36,&FONT_B,pr_number(a,i+1),!done && i==beat?ink:ivory,1);
+        ui_text(x,36,&FONT_B,pr_number(a,i+1),!done && i==beat?ink:white,1);
     }
     /* Chatusra laghu I4 and two drutams O O above the eight pulses. */
     for (int i=0;i<3;i++) {
         int x=i==0?113:i==1?175:218;
-        uint16_t c=(beat<4?0:beat<6?1:2)==i?color:sandal;
+        uint16_t c=(beat<4?0:beat<6?1:2)==i?color:cream;
         if (!i) {
             cv_rect(x-4,18,2,12,c);
             ui_text(x+4,22,&FONT_XS,"4",c,1);
@@ -133,18 +133,18 @@ static void study_draw(void)
         cv_rect(x-w,57,2*w,2,c);
     }
     cv_rect(0,68,240,1,plum);
-    ui_text(30,73,&FONT_XS,"K1 BPM",sandal,1);
-    ui_text(30,86,&FONT_B,pr_number(a,study.bpm),silk,1);
-    ui_text(90,73,&FONT_XS,"K2 SPEED",sandal,1);
-    ui_text(90,86,&FONT_B,study.speed==0?"1X":study.speed==1?"2X":"4X",silk,1);
-    ui_text(200,73,&FONT_XS,"K4 TONE",sandal,1);
+    ui_text(30,73,&FONT_XS,"K1 BPM",cream,1);
+    ui_text(30,86,&FONT_B,pr_number(a,study.bpm),white,1);
+    ui_text(90,73,&FONT_XS,"K2 SPEED",cream,1);
+    ui_text(90,86,&FONT_B,study.speed==0?"1X":study.speed==1?"2X":"4X",white,1);
+    ui_text(200,73,&FONT_XS,"K4 TONE",cream,1);
     char voice[24];
     voice_label(voice,sizeof voice,0);
     if (text_w(&FONT_XS,voice)>58) voice_label(voice,sizeof voice,1);
     for (int n=0;text_w(&FONT_XS,voice)>66;voice[n]=0) { for (n=0;voice[n];) n++; n--; }     /* (JALATHARANGAM: its beginning) */
-    ui_text(200,86,&FONT_XS,voice,mint,1);
-    ui_text(142,73,&FONT_XS,"K3 LINE",sandal,1);
-    ui_text(142,86,&FONT_B,study.flow?"AUTO":"LOOP",mint,1);
+    ui_text(200,86,&FONT_XS,voice,white,1);
+    ui_text(142,73,&FONT_XS,"K3 LINE",cream,1);
+    ui_text(142,86,&FONT_B,study.flow?"AUTO":"LOOP",white,1);
     static const char *const part_foot[]={"SCL LISTEN + YOUR TURN   SEQ BACK","SCL LISTEN ONLY   SEQ BACK","SCL YOUR TURN ONLY   SEQ BACK"};
     ui_text(120,106,&FONT_XS,part_foot[study.part],gold,1);
     message_box(34);

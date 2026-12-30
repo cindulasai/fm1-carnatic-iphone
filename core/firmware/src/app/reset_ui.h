@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* RESET, in the SEQ list before ABOUT (studio.page 4). This raga: its anchor and the player's notes, its settings the
- * factory's. All ragas: every anchor and the usual settings; practice stays. Scores: the lessons' scores and flowers, to practise again. Factory: everything saved, as when new (the
+ * factory's. All ragas: every anchor and the usual settings; practice stays. Scores: the lessons' scores and flowers, to practise again. My music: its counts. Factory: everything saved, as when new (the
  * panel's calibration belongs to the unit and stays). PLAY asks first, for the factory twice. */
 static void factory_practice(void)
 {
@@ -22,6 +22,8 @@ static int reset_do(int what)              /* 0: done */
     int id=cm_get(CP_RAGA), rc;
     anchor_t f;
     if (what==RESET_SCORES) { scores_clear(); return record_store(); }
+    if (what==RESET_MUSIC || what==RESET_FACTORY) stat_clear(), stat_noted=stat_box.taken+1;     /* (the notes go too) */
+    if (what==RESET_MUSIC) return practice_store();
     anchor_factory(&f);
     if (what==RESET_FACTORY) {
         cm_panic();
@@ -67,7 +69,7 @@ static int reset_do(int what)              /* 0: done */
     return rc;
 }
 
-static const char *const reset_name[RESETS]={"THIS RAGA","ALL RAGAS","SCORES + FLOWERS","FACTORY SETTINGS"};
+static const char *const reset_name[RESETS]={"THIS RAGA","ALL RAGAS","SCORES + FLOWERS","MY MUSIC","FACTORY SETTINGS"};
 static void reset_input(uint32_t down,int d)
 {
     if (d) {
@@ -92,14 +94,15 @@ static void reset_draw(void)
     static const char *const what[RESETS][2]={{"Its settings, sound and your notes","go back to the original."},
         {"Every raga's settings, sound, notes.","Practice and scores stay."},
         {"Lesson scores and flowers go to 0.","Bookmarks, ragas and sounds stay."},
+        {"What you heard and practised","is counted from 0 again."},
         {"Everything saved is erased: songs,","ragas, practice, scores, flowers."}};
     int p=studio.row, asked=studio.set;
     place(0,0,8,0,0);
     cv_begin(240,120,ink);
-    ui_text(120,7,&FONT_C,"RESET",gold,1);
+    ui_text(120,2,&FONT_C,"RESET",gold,1);
     for (int i=0;i<RESETS;i++) {
-        cv_rect(8,32+22*i,224,21,i==p?ivory:plum);
-        ui_text(120,35+22*i,&FONT_B,i?reset_name[i]:raga_get(cm_get(CP_RAGA))->name,i==p?ink:silk,1);
+        cv_rect(8,25+19*i,224,18,i==p?ivory:plum);
+        ui_text(120,26+19*i,&FONT_B,i?reset_name[i]:raga_get(cm_get(CP_RAGA))->name,i==p?ink:white,1);
     }
     cv_blit(0,0);
     cv_begin(240,120,ink);
@@ -110,11 +113,11 @@ static void reset_draw(void)
         guide_line(53,asked==2?"The unit will be as when new.":what[p][1],RGB(255,255,255));
     } else if (studio.saved) {
         ui_text(120,20,&FONT_B,studio.saved>0?"DONE":"FLASH ERROR",mint,1);
-        guide_line(45,studio.saved<0?"Not everything was kept.":p==RESET_FACTORY?"As when new.":p==RESET_SCORES?"Practise again from the start.":p?"All ragas are as when new.":"This raga is as when new.",ivory);
+        guide_line(45,studio.saved<0?"Not everything was kept.":p==RESET_FACTORY?"As when new.":p==RESET_SCORES?"Practise again from the start.":p==RESET_MUSIC?"The next minute is the first.":p?"All ragas are as when new.":"This raga is as when new.",white);
     } else {
-        guide_line(14,what[p][0],ivory);
-        guide_line(34,what[p][1],ivory);
+        guide_line(14,what[p][0],white);
+        guide_line(34,what[p][1],white);
     }
-    ui_text(120,102,&FONT_XS,asked?"PLAY YES     SELECT NO":"SELECT CHOOSE    PLAY RESET    SEQ BACK",sandal,1);
+    ui_text(120,102,&FONT_XS,asked?"PLAY YES     SELECT NO":"SELECT CHOOSE    PLAY RESET    SEQ BACK",cream,1);
     cv_blit(0,120);
 }

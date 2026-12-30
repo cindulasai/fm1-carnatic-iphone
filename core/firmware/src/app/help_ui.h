@@ -19,7 +19,7 @@ static const struct { const char *name,*line[3],*secret[2]; } help_pages[]={
     [H_K4]={"KNOB 4",{"Picks who leads: veena,","flute, violin, a singer,","even a fat analog synth."},{"A new player, a new","face: look at the stage!"}},
     [H_SCL]={"SCL",{"Shows the raga's notes.","Press again: its hour,","its feeling, its songs."},{"PRESETS still picks","another raga there."}},
     [H_FX]={"FX",{"Paint the sound: soft,","bright, near or far.","SELECT picks what."},{"Hold it: new players","come in at a concert!"}},
-    [H_SEQ]={"SEQ",{"Your music school:","first lessons, songs","and games for the ear."},{"OCT - and OCT + jump","to the next shelf."}},
+    [H_SEQ]={"SEQ",{"Your music school:","first lessons, songs","and games for the ear."},{"MY MUSIC, under MORE,","knows what you love!"}},
     [H_ENV]={"ENV",{"The tanpura: a soft hum","to sing with.","Press again: it stops."},{"ENV and LFO can","play together."}},
     [H_LFO]={"LFO",{"The talam: it keeps the","beat while you practise.","Press again: it stops."},{"ENV and LFO can","play together."}},
     [H_REC]={"REC",{"Records your music.","REC again: stop.","Then SAVE: keep it."},{"It has the music since","you pressed PLAY!"}},
@@ -71,14 +71,14 @@ static void help_draw(void)
         cv_rect(x-9,5,w+18,26,ivory);
         ui_text(120,6,&FONT_M,help_pages[p].name,ink,1);
     }
-    for (int i=0;i<3;i++) if (help_pages[p].line[i]) ui_text(120,43+25*i,&FONT_C,help_pages[p].line[i],ivory,1);
+    for (int i=0;i<3;i++) if (help_pages[p].line[i]) ui_text(120,43+25*i,&FONT_C,help_pages[p].line[i],white,1);
     cv_blit(0,0);
     cv_begin(240,120,ink);
     cv_rect(4,4,232,82,plum);
     flower(74,16,gold), flower(166,16,gold);
     ui_text(120,8,&FONT_B,"SECRET",gold,1);
-    for (int i=0;i<2;i++) ui_text(120,31+25*i,&FONT_C,help_pages[p].secret[i],ivory,1);
+    for (int i=0;i<2;i++) ui_text(120,31+25*i,&FONT_C,help_pages[p].secret[i],white,1);
     ui_text(22,97,&FONT_XS,pr_number(a,p+1),mint,1);
-    ui_text(132,97,&FONT_XS,"SELECT NEXT PAGE     SEQ BACK",sandal,1);
+    ui_text(132,97,&FONT_XS,"SELECT NEXT PAGE     SEQ BACK",cream,1);
     cv_blit(0,120);
 }

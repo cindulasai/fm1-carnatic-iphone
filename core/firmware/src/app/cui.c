@@ -35,7 +35,7 @@ static struct {                          /* song_ui.h */
     uint32_t job_at, asked, over;
 } tape;
 
-static uint16_t bg_col = RGB(30, 13, 32), fg_col = RGB(255, 243, 208), acc_col = RGB(255, 180, 46),
+static uint16_t bg_col = RGB(30, 13, 32), fg_col = RGB(255, 255, 255), acc_col = RGB(255, 180, 46),
                 dim_col = RGB(211, 147, 95);
 
 static void ui_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c, int centred)
@@ -90,6 +90,7 @@ typedef struct {
 typedef char set_size_check[sizeof(settings_t) == 36 ? 1 : -1];   /* 36 B: S5 cuts it to 33 */
 static settings_t set_now;                 /* what settings_apply gives the engine */
 
+#include "stats.h"
 static uint16_t set_sum(const settings_t *t)
 {
     uint32_t h = 2166136261u, i;
@@ -117,6 +118,7 @@ int settings_load(void)
 {
     settings_t t;
     int p;
+    stats_load();
     set_defaults();
     set_now.par[CP_RAGA] = (int16_t)first_raga();
     if (plat_store_load(OBJ_PROJ, &t, sizeof t) != (int)sizeof t || t.magic != SET_MAGIC || t.n != CP_NPARAMS ||
@@ -150,7 +152,8 @@ static int settings_store(void)
     set_now.forget = (uint8_t)(MEM_KEEP - cm_memory_get());
     memset(set_now.pad, 0, sizeof set_now.pad);
     set_now.sum = set_sum(&set_now);
-    return plat_store_save(OBJ_PROJ, &set_now, sizeof set_now);
+    stat_box.set = set_now;
+    return stats_store();
 }
 static int fx_part;                        /* the part FX was left at (PART_*); another instrument chosen: the lead */
 static int raga_kept=-1;                   /* the raga the next power-on starts in, fx_part << 8, !rgm_on << 12 (a note from before it: on) */
@@ -165,7 +168,8 @@ static int band_kept;                      /* the concerts' players, for the nex
 static int feel_kept;                      /* the concerts' feeling, for the next power-on: a note of 0x3000 + it */
 static void practice_note(uint32_t v)
 {
-    if (v>=0x3000 && v<0x3000+FEEL_N) feel_kept=(int)v-0x3000;
+    if (v>=STAT_NOTE && v<STAT_FRESH+STAT_ROUNDS) stat_heard(v);
+    else if (v>=0x3000 && v<0x3000+FEEL_N) feel_kept=(int)v-0x3000;
     else if (v>=0x3100 && v<0x3100+BAND_N) band_kept=(int)v-0x3100;
     else if (v>=0x4000) { if (pr_at_note>=0 && pr_at_note<PR_COUNT) pr_set(pr_at_note,(int)v-0x6000); }
     else if (v>=0x2000) pr_at_note=(int)(v&0x1FFF);
@@ -177,7 +181,11 @@ static int practice_store(void)
     pr.magic=PRACTICE_MAGIC;
     for (int i=0;i<PR_COUNT;i++) pr.data.v[i]=pr_get(i);
     pr.sum=practice_sum(&pr.data);
+    if (stat_noted>stat_box.taken && stats_store()) return -1;     /* (its erase takes their notes) */
     if (plat_store_save(OBJ_SCENE2,&pr,sizeof pr)!=0) return -1;
+    stat_noted=stat_box.taken=0;
+    stat_box.round=(stat_box.round+1u)%STAT_ROUNDS;
+    if (plat_store_note(OBJ_SCENE2,STAT_FRESH+stat_box.round)) return -1;
     for (int i=0;i<PR_COUNT;i++) pr_kept[i]=pr.data.v[i];
     pr_at_note=-1;
     raga_kept=raga_note_now();
@@ -254,7 +262,7 @@ void settings_apply(void)
         rgm_on=!(raga_kept>>12);
         raga_go(raga_kept&255);
     }
-    if (!ours || used>50) practice_store();   /* (its erase now, before there is sound: raga_keep never needs one) */
+    if (!ours || used>50 || (used>25 && stat_noted) || stat_noted<stat_box.taken) practice_store();   /* (its erase now, before there is sound: raga_keep never needs one) */
 }
 
 /* ------------------------------------------------------------------ controls --- */
@@ -318,15 +326,48 @@ static int singer_number(int v)
     for (int i=0;i<4;i++) if (singers[i]==v) return i;
     return 0;
 }
-static void raga_number(int id,int x,int y,uint16_t color)
+/* The largest letters that fit, in the middle of a row h high (x: its left, or its middle when centred). */
+static void ui_fit(int x,int y,int h,int w,const char *s,uint16_t c,int centred)
+{
+    const felucca_font_t *f=text_w(&FONT_C,s)<=w && h>=20?&FONT_C:text_w(&FONT_B,s)<=w?&FONT_B:&FONT_XS;
+    ui_text(x,y+(h-f->h)/2,f,s,c,centred);
+}
+#define TITLE_H 26
+/* A raga's title, on the stage and in SCL: its number, then its name as large as the room between x0 and x1 allows. */
+static void raga_digits(int id,char *s)    /* its place in the alphabet, from 1 */
 {
     int n=catalog_pos(id)+1;
-    char index[]="000/000";
-    for (int i=2,total=RAGA_N;i>=0;i--,total/=10,n/=10) {
-        index[i]+=n%10;
-        index[i+4]+=total%10;
-    }
-    ui_text(x,y,&FONT_XS,index+(index[0]=='0'),color,1);
+    if (n>=100) *s++=(char)('0'+n/100);
+    if (n>=10) *s++=(char)('0'+n/10%10);
+    *s++=(char)('0'+n%10), *s=0;
+}
+static int title_number(int id,int h)      /* returns where it ends */
+{
+    char s[4];
+    raga_digits(id,s);
+    ui_text(5,(h-FONT_C.h)/2,&FONT_C,s,RGB(255,255,255),0);
+    return 5+text_w(&FONT_C,s);
+}
+static void title_name(const char *s,int x0,int x1,int h)
+{
+    static const felucca_font_t *const size[]={&FONT_M,&FONT_C,&FONT_B,&FONT_XS};
+    int i=0, w;
+    while (i<3 && text_w(size[i],s)>x1-x0) i++;
+    w=text_w(size[i],s)/2;
+    ui_text(120-w>=x0 && 120+w<=x1?120:(x0+x1)/2,(h-(int)size[i]->h)/2,size[i],s,RGB(255,255,255),1);
+}
+static void raga_number(int id,int x,int y,uint16_t color)
+{
+    char s[4];
+    raga_digits(id,s);
+    ui_text(x,y,&FONT_B,s,color,1);
+}
+/* What is practised on the left, its raga on the right. */
+static void two_names(int y,const char *a,const char *b)
+{
+    const felucca_font_t *f=text_w(&FONT_B,a)+text_w(&FONT_B,b)>222?&FONT_XS:&FONT_B;
+    ui_text(5,y,f,a,RGB(255,180,46),0);
+    ui_text(235-text_w(f,b),y,f,b,RGB(255,255,255),0);
 }
 
 static const char *const FORM[] = {"", "VARNAM", "BRISK PIECE", "SLOW PIECE", "MAIN PIECE", "LIGHT PIECE", "MANGALAM"};
@@ -1011,7 +1052,7 @@ static void tone_screen(void)
 {
     char v[24];
     int pair = cm_has_violin() && cm_part() <= PART_VIOLIN;
-    uint16_t panel = RGB(107, 17, 60), label = RGB(255, 230, 135);
+    uint16_t panel = RGB(107, 17, 60), label = RGB(255, 255, 255);
     cv_begin(240, 120, bg_col);
     cv_rect(0, 0, 240, 18, panel);
     cm_param_text(CP_RAGA, cm_now(CP_RAGA), v, sizeof v);
@@ -1138,26 +1179,26 @@ static void battery(void)
     int raw=plat_battery();
     if (raw<0) return;
     if (shown<0 || raw-last>1 || last-raw>1) shown=battery_percent(last=raw);   /* (a count of noise does not move it) */
-    uint16_t under=battery_low?low_red:ink, c=plat_usb_power()?mint:shown<=BATT_LOW && !battery_low?coral:silk;
+    uint16_t under=battery_low?low_red:ink, c=plat_usb_power()?mint:shown<=BATT_LOW && !battery_low?coral:white;
     if (battery_low>2 && plat_ms()/500u%2u) c=under;      /* (blinks: nearly empty) */
     if (shown<100) {
         p=s+(shown<10?2:1);
         s[1]=(char)('0'+shown/10);
         s[2]=(char)('0'+shown%10);
     }
-    ui_text(226,2,&FONT_XS,p,c,1);
-    cv_rect(198,5,12,8,c);
-    cv_rect(210,7,1,4,c);
-    cv_rect(199,6,10,6,under);
-    cv_rect(200,7,(shown*8+50)/100,4,c);
+    ui_text(222,10,&FONT_XS,p,c,1);
+    cv_rect(213,3,16,8,c);
+    cv_rect(229,5,2,4,c);
+    cv_rect(214,4,14,6,under);
+    cv_rect(215,5,(shown*12+50)/100,4,c);
 }
 static void message_box(int y0)
 {
     if (ui.say_t) {                       /* the message box, 1.5 s */
         if ((int32_t)(plat_ms() - ui.say_t) < 1500) {
             cv_rect(20, y0, 200, 52, RGB(40, 30, 24));
-            ui_text(120, y0+6, &FONT_S, ui.say_a, fg_col, 1);
-            ui_text(120, y0+26, text_w(&FONT_S, ui.say_b) > 196 ? &FONT_XS : &FONT_S, ui.say_b, acc_col, 1);
+            ui_text(120, y0+5, &FONT_B, ui.say_a, acc_col, 1);
+            ui_fit(120, y0+24, 24, 196, ui.say_b, fg_col, 1);
         } else {
             ui.say_t = 0;
         }
@@ -1171,7 +1212,7 @@ static void study_hand(int,int,uint16_t);
 #include "raga_notes.h"
 static void guide_line(int y,const char *s,uint16_t color)
 {
-    ui_text(120,y,text_w(&FONT_S,s)>234?&FONT_XS:&FONT_S,s,color,1);
+    ui_text(120,y,text_w(&FONT_B,s)>236?&FONT_XS:&FONT_B,s,color,1);
 }
 static void guide_notes(const raga_t *g,int resting,int y)
 {
@@ -1184,7 +1225,7 @@ static void guide_notes(const raga_t *g,int resting,int y)
         while (*s && pos<37) text[pos++]=*s++;
     }
     text[pos]=0;
-    guide_line(y,pos?text:"FOLLOW THE PHRASE",ivory);
+    ui_fit(120,y,22,236,pos?text:"FOLLOW THE PHRASE",white,1);
 }
 
 #include "song_draw.h"
@@ -1195,7 +1236,7 @@ static int view_raga(void)
     if (lesson_raga()) return studio.mode==COMPARE && studio.tune && !studio.result?cm_get(CP_RAGA):studio.id;   /* (its quiz: no telling) */
     return studio.page?cm_get(CP_RAGA):cm_now(CP_RAGA);
 }
-static int guide_film(void) { return guide[view_raga()].movie && *guide[view_raga()].movie; }
+static int guide_film(void) { return guide[view_raga()].film && *guide[view_raga()].film; }
 static void guide_tags(const char *hour)     /* "EVENING: LOVE, TENDER": the hour its source gives, else the concerts' */
 {
     char t[64];
@@ -1208,7 +1249,7 @@ static void guide_tags(const char *hour)     /* "EVENING: LOVE, TENDER": the hou
         for (const char *p=part[i];*p && k<60;p++) t[k++]=*p;
     }
     t[k]=0;
-    guide_line(0,t,gold);
+    ui_fit(120,0,22,236,t,white,1);
 }
 static void guide_draw(const raga_t *g)
 {
@@ -1216,60 +1257,59 @@ static void guide_draw(const raga_t *g)
     int film=guide_film(), page=film && guide_page==1?-1:guide_page-(film && guide_page>1);
     if (page>RAGA_NPRAY+1) page=RAGA_NPRAY+1;
     cv_begin(240,120,ink);
-    cv_rect(0,0,240,32,plum);
-    raga_number(view_raga(),21,8,mint);
-    ui_text(120,6,text_w(&FONT_S,g->name)>148?&FONT_XS:&FONT_S,g->name,silk,1);
-    ui_text(120,36,&FONT_XS,g->kind,sandal,1);
-    ui_text(120,56,&FONT_XS,"IMAGINE",mint,1);
-    guide_line(71,n->mood,ivory);
+    cv_rect(0,0,240,30,plum);
+    title_name(g->name,title_number(view_raga(),30)+5,236,30);
+    ui_text(120,34,&FONT_XS,g->kind,cream,1);
+    ui_text(120,53,&FONT_B,"IMAGINE",gold,1);
+    ui_fit(120,69,22,236,n->mood,white,1);
     static const char *const known[4]={"TIME AND FEELING, BY LIKENESS","FEELING, AND TIME BY LIKENESS","TIME, AND FEELING BY LIKENESS","TIME AND FEELING"};
-    ui_text(120,96,&FONT_XS,known[comp_feel_known(view_raga())],sandal,1);     /* (GLO held chooses by them) */
+    ui_text(120,101,&FONT_B,known[comp_feel_known(view_raga())],gold,1);     /* (GLO held chooses by them) */
     cv_blit(0,0);
     cv_begin(240,120,ink);
     guide_tags(n->time);
     if (page<0) {
         static const char *const what[3]={"FILM","MUSIC","VOICE"};
         const char *who[3]={n->movie,n->music,n->voices};
-        ui_text(120,20,&FONT_XS,"FILM SONG",mint,1);
-        guide_line(32,n->film,ivory);
-        for (int i=0,y=52;i<3;i++) {
+        ui_text(120,25,&FONT_B,"FILM SONG",gold,1);
+        ui_fit(120,40,22,236,n->film,white,1);
+        for (int i=0,y=62;i<3;i++) {
             if (!who[i] || !*who[i]) continue;                    /* (no source names it: left out) */
-            ui_text(4,y,&FONT_XS,what[i],mint,0);
-            ui_text(236-text_w(&FONT_XS,who[i]),y,&FONT_XS,who[i],sandal,0);
-            y+=16;
+            const felucca_font_t *f=text_w(&FONT_B,who[i])>184?&FONT_XS:&FONT_B;
+            if (text_w(f,who[i])<200) ui_text(4,y,&FONT_XS,what[i],gold,0);   /* (two long names say it themselves) */
+            ui_text(236-text_w(f,who[i]),y,f,who[i],white,0);
+            y+=14;
         }
     } else if (page>RAGA_NPRAY) {
-        ui_text(120,24,&FONT_XS,"DWELL ON",mint,1);
-        guide_notes(g,0,37);
-        ui_text(120,60,&FONT_XS,"REST ON",mint,1);
-        guide_notes(g,1,73);
+        ui_text(120,25,&FONT_B,"DWELL ON",gold,1);
+        guide_notes(g,0,40);
+        ui_text(120,64,&FONT_B,"REST ON",gold,1);
+        guide_notes(g,1,79);
     } else if (page) {
         char label[]="PHRASE 1   BLACK KEY 1 PLAYS IT";       /* (the keys play the concert's raga) */
         label[7]+=page-1;
         label[21]=label[7];
         if (studio.page) label[8]=0;
-        ui_text(120,29,&FONT_XS,label,mint,1);
+        ui_text(120,28,&FONT_B,label,gold,1);
         int id=view_raga();
         const char *fact=id==0?"CREDITED TO RAMASWAMI DIKSHITAR":
             id==12?"BEGINNER SCALE OF PURANDARADASA":
             id==8 || id==39 || id==51 || id==96?"TYAGARAJA PANCHARATNA RAGA":
             id==70?"TRY SEQ FOR FOUR GEETHAMS":
             id==14?"OFTEN CLOSES A CONCERT":0;
-        if (fact) ui_text(120,84,&FONT_XS,fact,sandal,1);
-        cv_rect(0,48,240,34,ivory);
-        guide_line(55,g->prayoga[page-1],ink);
+        if (fact) ui_fit(120,85,16,236,fact,white,1);
+        cv_rect(0,48,240,34,white);
+        ui_fit(120,48,34,236,g->prayoga[page-1],ink,1);
     } else {
-        ui_text(120,20,&FONT_XS,"CONCERT SONG",mint,1);
-        guide_line(32,n->song,ivory);
-        if (n->by) ui_text(120,50,&FONT_XS,n->by,sandal,1);
-        ui_text(120,68,&FONT_XS,*n->film?"FILM SONG":"PHRASE",mint,1);
-        guide_line(80,*n->film?n->film:g->prayoga[0],ivory);
+        ui_text(120,30,&FONT_B,"CONCERT SONG",gold,1);
+        ui_fit(120,48,22,236,n->song,white,1);
+        if (n->by) ui_fit(120,74,16,236,n->by,cream,1);
     }
-    ui_text(120,105,&FONT_XS,"PRESETS RAGA   SELECT MORE   SCL EXIT",gold,1);
+    ui_fit(120,104,16,238,"PRESETS RAGA   SELECT MORE   SCL EXIT",gold,1);
     message_box(30);
     cv_blit(0,120);
 }
 
+#include "stats_ui.h"
 #include "reset_ui.h"
 #include "studio_ui.h"
 static void draw(void)
@@ -1293,48 +1333,48 @@ static void draw(void)
     }
     cm_status(&st);
     if (concert) {
-        cv_begin(240,19,battery_low?low_red:ink);
-        int title=cm_now(CP_RAGA);   /* always the raga sounding (asked 2026-12-27); PRESETS says the one it chooses */
+        cv_begin(240,TITLE_H,battery_low?low_red:ink);
+        int title=cm_now(CP_RAGA), left;   /* always the raga sounding (asked 2026-12-27); PRESETS says the one it chooses */
         cm_param_text(CP_RAGA,title,v,sizeof v);
-        ui_text(120,1,text_w(&FONT_B,v)>139?&FONT_XS:&FONT_B,v,silk,1);
-        if (tape.on || tape.rec) song_badge();
-        else raga_number(title,21,2,mint);
+        if (tape.on || tape.rec) left=song_badge();
+        else left=title_number(title,TITLE_H);
         if (title==cm_get(CP_RAGA) && anchored(title) && !tape.on && !tape.rec) {             /* a tick: this raga has your setup; coral: changed since SAVE */
             uint16_t c=!anchor_changed(title)?gold:battery_low?silk:coral;
-            for (int i=0;i<8;i++) cv_rect(40+i,i<3?8+i:12-i,1,2,c);
+            for (int i=0;i<8;i++) cv_rect(left+3+i,i<3?11+i:15-i,1,3,c);
+            left+=11;
         }
+        title_name(v,left+5,204,TITLE_H);
         battery();
         cv_blit(0,0);
         kutcheri(&st,g);
         message_box(68);
-        cv_blit(0,19);
+        cv_blit_below(0,TITLE_H,TITLE_H-19);
         cv_begin(240,36,ink);
     } else {
-        /* top band: the raga: its name, its kind, arohana and avarohana */
+        /* top band: the raga: its number and name, its kind, arohana and avarohana */
         cv_begin(240, 120, bg_col);
-        cv_rect(0,0,240,17,plum);
-        raga_number(view_raga(),21,2,mint);
-        ui_text(120, 2, &FONT_XS, "SCL RAGA GUIDE", acc_col, 1);
-        ui_text(200, 2, &FONT_XS, MEM_NAME[cm_memory_get()], silk, 1);   /* (SCL held, SELECT turned) */
+        cv_rect(0,0,240,30,plum);
         cm_param_text(CP_RAGA, view_raga(), v, sizeof v);
-        ui_text(120, 20, fit(v, 232), v, fg_col, 1);
-        ui_text(120, 56, &FONT_XS, g->kind, dim_col, 1);
-        scale_line(g, 0, t);                  /* (a vakra scale is longer: the smaller font when it must) */
-        ui_text(120, 76, text_w(&FONT_S, t) <= 236 ? &FONT_S : &FONT_XS, t, fg_col, 1);
+        title_name(v,title_number(view_raga(),30)+5,236,30);
+        ui_text(120, 36, &FONT_B, g->kind, acc_col, 1);
+        scale_line(g, 0, t);                  /* (a vakra scale is longer: smaller letters when it must) */
+        ui_fit(120, 58, 24, 236, t, fg_col, 1);
         scale_line(g, 1, t);
-        ui_text(120, 97, text_w(&FONT_S, t) <= 236 ? &FONT_S : &FONT_XS, t, dim_col, 1);
+        ui_fit(120, 86, 24, 236, t, fg_col, 1);
         cv_blit(0, 0);
-        /* bottom band: the tala and its beat, the tanpura's strings, the swara now, the settings */
+        /* bottom band: the tala and its beat, the swara now, the settings */
         cv_begin(240, 120, bg_col);
         cm_param_text(CP_TALA, cm_now(CP_TALA), v, sizeof v);
-        ui_text(120, 0, &FONT_XS, v, fg_col, 1);
-        beat_dots(120, 17, cm_now(CP_TALA), st.akshara, st.aksharas != 0, 0);
-        cv_rect(0,77,240,43,plum);
+        ui_text(120, 0, &FONT_B, v, fg_col, 1);
+        beat_dots(120, 19, cm_now(CP_TALA), st.akshara, st.aksharas != 0, 0);
+        cv_rect(0,40,240,48,plum);
+        ui_text(8, 98, &FONT_B, "SCL RAGA GUIDE", acc_col, 0);
+        ui_text(232-text_w(&FONT_B,MEM_NAME[cm_memory_get()]), 98, &FONT_B, MEM_NAME[cm_memory_get()], fg_col, 0);   /* (SCL held, SELECT turned) */
 
-        if (!ui.playing) ui_text(39,0,&FONT_XS,ui.paused?"RESUME":"PRESS PLAY",gold,1);
+        if (!ui.playing) ui_text(4,1,&FONT_XS,ui.paused?"RESUME":"PRESS PLAY",gold,0);
         if (st.swara>=0) {
             int l=st.octave*g->n+st.swara;
-            ui_text(214,0,&FONT_XS,st.anya?raga_anya_name(g,l):raga_swara_name(g,l),mint,1);
+            ui_text(214,0,&FONT_B,st.anya?raga_anya_name(g,l):raga_swara_name(g,l),mint,1);
         }
     }
     {
@@ -1385,7 +1425,7 @@ static void draw(void)
              * the piece, then without the mode's second word, then in the small ones. */
             const char *w[4] = {!named ? stage : away ? "RAGAMALIKA" : which == ST_CONCERT_RGM && !*section ? "RTP RAGAMALIKA" : which == ST_CONCERT ? "CONCERT" : "RTP",
                                 away ? "" : piece, section, tala};
-            const uint16_t ink_of[4] = {tint, RGB(244,226,196), RGB(232,150,60), gold};
+            const uint16_t ink_of[4] = {tint, fg_col, fg_col, gold};
             const felucca_font_t *f = &FONT_B;
             for (int go = 0; go < 3; go++) {
                 for (x = n = i = 0; i < 4; i++) if (*w[i]) x += text_w(f, w[i]), n++;
@@ -1397,7 +1437,7 @@ static void draw(void)
             for (i = 0; i < 4; i++)
                 if (*w[i]) ui_text(x, 0, f, w[i], ink_of[i], 0), x += text_w(f, w[i]) + 8;
         } else {
-            ui_text(120, 82, &FONT_XS, t, fg_col, 1);
+            ui_fit(120, 43, 18, 236, t, fg_col, 1);
             cm_param_text(CP_KALAM, cm_now(CP_KALAM), v, sizeof v);
             for (k = 0; k < 6; k++) t[k] = "KALAM "[k];
             for (j = 0; v[j]; j++) t[k++] = v[j];
@@ -1405,7 +1445,7 @@ static void draw(void)
             cm_param_text(CP_GAMAKA, cm_get(CP_GAMAKA), v, sizeof v);
             for (j = 0; v[j]; j++) t[k++] = v[j];
             t[k] = 0;
-            ui_text(120, 100, &FONT_XS, t, fg_col, 1);
+            ui_fit(120, 66, 18, 236, t, fg_col, 1);
         }
         if (concert) {                            /* the four knobs, 1 to 4, as they sit on the panel */
             char knob[4][32] = {"^KAL^ ", "^GAM^ ", "", ""};
@@ -1456,7 +1496,7 @@ void ui_splash(int f)
     cv_blit(0,0);
     cv_begin(240,46,plum);
     cv_rect(0,0,240,2,gold);
-    ui_text(120,3,&FONT_M,"FM1 CARNATIC",silk,1);
+    ui_text(120,3,&FONT_M,"FM1 CARNATIC",white,1);
     ui_text(120,30,&FONT_XS,"SA   RI   GA   MA   PA   DHA   NI   SA",c,1);
     cv_blit(0,194);
 }
@@ -1499,6 +1539,7 @@ void ui_frame(void)
         practice_keep(now);
     }
     places_keep(now);
+    stats_keep(now);
     ann_tick(now);
     if (ann_where())
         announce(CP_RAGA, 0);

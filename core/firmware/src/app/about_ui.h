@@ -42,7 +42,7 @@ static const struct { const char *title,*line[ABOUT_LINES]; } about[]={
     {"THE HOMEWORK",{
         "151 ragas, each with its own",
         "phrases, slides and shakes.",
-        "24 varnams, read note by note",
+        "41 varnams, read note by note",
         "from printed notation.",
         "Books and artists came first.",
         "Where no source was found,",
@@ -93,14 +93,14 @@ static void about_draw(void)
         if (!half) ui_text(120,7,&FONT_C,about[p].title,gold,1);
         if (!p) {
             if (!half) {
-                ui_text(120,32,&FONT_B,"OPEN SOURCE     NO AFFILIATION",ivory,1);
+                ui_text(120,32,&FONT_B,"OPEN SOURCE     NO AFFILIATION",white,1);
                 guide_line(52,ABOUT_URL,mint);
                 about_heart(120,beat?77:79,beat?4:3,beat?coral:rose);
             } else {
                 ui_text(120,6,&FONT_B,"With love, for the music community",gold,1);
-                guide_line(36,"FM1 Carnatic",ivory);
-                guide_line(55,"A concert in your hands",silk);
-                guide_line(74,"by Sai Cindula",silk);
+                guide_line(36,"FM1 Carnatic",white);
+                guide_line(55,"A concert in your hands",white);
+                guide_line(74,"by Sai Cindula",white);
             }
         } else if (last) {
             cv_rect(120-2*(QR_N+8),32+o,4*(QR_N+8),4*(QR_N+8),RGB(255,255,255));   /* (its quiet border: 4 modules) */
@@ -108,7 +108,7 @@ static void about_draw(void)
                 if (about_qr[j]>>(QR_N-1-i)&1) cv_rect(120-2*QR_N+4*i,48+4*j+o,4,4,RGB(0,0,0));
             if (half) {
                 guide_line(63,ABOUT_URL,mint);
-                ui_text(120,81,&FONT_XS,"SCAN, FORK, AND MAKE IT SING",silk,1);
+                ui_text(120,81,&FONT_XS,"SCAN, FORK, AND MAKE IT SING",white,1);
             }
         } else {
             if (!half) {
@@ -117,12 +117,12 @@ static void about_draw(void)
             }
             for (int i=0;i<ABOUT_LINES;i++)
                 if (i/4==half && about[p].line[i])
-                    guide_line(half?20*(i-4):40+20*i,about[p].line[i],p==ABOUT_PAGES-2 && i==ABOUT_LINES-1?gold:ivory);
+                    guide_line(half?20*(i-4):40+20*i,about[p].line[i],p==ABOUT_PAGES-2 && i==ABOUT_LINES-1?gold:white);
         }
         if (half) {
             for (int i=0;i<ABOUT_PAGES;i++)
                 cv_rect(120-6*ABOUT_PAGES+12*i+3,98,6,3,i==p?gold:plum);
-            ui_text(120,102,&FONT_XS,"SELECT TURN PAGE     SEQ BACK",sandal,1);
+            ui_text(120,102,&FONT_XS,"SELECT TURN PAGE     SEQ BACK",cream,1);
         }
         cv_blit(0,120*half);
     }

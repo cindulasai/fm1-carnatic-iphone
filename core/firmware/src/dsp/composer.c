@@ -2833,7 +2833,7 @@ static int line_in(comp_t *c, const raga_t *from, const comp_line_t *ln, comp_li
 
 static void rgm_choose(comp_t *c)         /* three, each unlike its neighbours, none in this concert */
 {
-    int k, need, i, j;
+    int k, need, i, j, again = 4;
     c->rgm[0] = (uint8_t)c->cfg.raga;
     c->sang = c->theme;
     for (k = 1; k <= COMP_RGM; k++) {
@@ -2842,6 +2842,10 @@ static void rgm_choose(comp_t *c)         /* three, each unlike its neighbours, 
         for (need = 4; !done; need--) {   /* (four apart, as most neighbours in the concerts found; else three...) */
             uint8_t cand[sizeof RGM_MID];
             int nc = 0;
+            if (need == 1 && k == COMP_RGM && again-- > 0) {   /* (no last one fits: another before it) */
+                k -= 2;
+                break;
+            }
             for (i = 0; i < n; i++) {
                 int r = from[i], ok = comp_unlike(c->rgm[k - 1], r) >= need;
                 for (j = 0; j < c->nset && need > 1; j++)
@@ -2850,8 +2854,12 @@ static void rgm_choose(comp_t *c)         /* three, each unlike its neighbours, 
                     ok &= c->rgm[j] != r;
                 if (k == COMP_RGM - 1) {  /* (and a last one is left that is unlike it) */
                     int left = 0;
-                    for (j = 0; j < (int)sizeof RGM_LAST; j++)
-                        left |= RGM_LAST[j] != r && RGM_LAST[j] != c->rgm[0] && RGM_LAST[j] != c->rgm[1] && comp_unlike(r, RGM_LAST[j]) >= (need > 3 ? 3 : need);
+                    for (j = 0; j < (int)sizeof RGM_LAST; j++) {
+                        int q = RGM_LAST[j], one = q != r && q != c->rgm[0] && q != c->rgm[1] && comp_unlike(r, q) >= (need > 3 ? 3 : need), m;
+                        for (m = 0; m < c->nset && need > 1; m++)
+                            one &= c->set[m].raga != q;
+                        left |= one;
+                    }
                     ok &= left;
                 }
                 if (ok)

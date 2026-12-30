@@ -76,6 +76,7 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
 }
 
 static void cv_blit(uint32_t x, uint32_t y) { lcd_blit(x, y, cv_w, cv_h, cv_px); }
+static void cv_blit_below(uint32_t x, uint32_t y, uint32_t top) { lcd_blit(x, y, cv_w, cv_h - top, cv_px + top * cv_w); }   /* less its first rows */
 
 static inline void cv_pset(int32_t x, int32_t y, uint16_t c)
 {

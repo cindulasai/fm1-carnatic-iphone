@@ -10,7 +10,8 @@ enum {
     rose = RGB(222, 38, 82), plum = RGB(107, 17, 60), coral = RGB(255, 92, 76),
     teal = RGB(9, 163, 156), pine = RGB(6, 68, 87), mint = RGB(56, 230, 185),
     indigo = RGB(52, 36, 114), blue = RGB(65, 98, 210), sky = RGB(119, 188, 255),
-    kumkum = RGB(184, 19, 39), saffron = RGB(255, 115, 23)
+    kumkum = RGB(184, 19, 39), saffron = RGB(255, 115, 23),
+    white = RGB(255, 255, 255), cream = RGB(255, 222, 170)      /* text: white to read, gold its labels, cream the rest */
 };
 
 typedef struct { uint16_t dark, cloth, light; } costume_t;
@@ -1215,11 +1216,11 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     place(0,0,8,0,0);
     /* The sounding note sits above the lead. An octave dot travels with it. */
     if (active || back) {
-        int x=120, y=9+pluck/2;
+        int x=120, y=17+pluck/2;             /* (the first 7 rows are the title's) */
         int oct=active ? st->octave : 0;
         const char *n=active && st->anya ? raga_anya_name(g,oct*g->n+st->swara)
                                           : raga_swara_name(g,active ? st->swara : st->acc_swara);
-        uint16_t c=!active ? sky : st->lead_src==2 ? mint : silk;
+        uint16_t c=!active ? sky : st->lead_src==2 ? mint : white;
         int w=text_w(&FONT_M,n)/2+6;
         cv_rect(x-w,y-5,2*w+1,31,bronze);
         cv_rect(x-w+1,y-4,2*w-1,29,ink);
@@ -1232,13 +1233,16 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     } else if (beat) {
         num[0]=(char)('0'+beat%10); num[1]=0;
         if (beat>=10) { num[1]=num[0]; num[0]='1'; num[2]=0; }
-        ui_text(10,171,&FONT_XS,num,beat==1 ? silk : gold,1);
+        ui_text(10,169,&FONT_XS,num,beat==1 ? white : gold,1);
     }
     if (detail) return;
     if (st->playing)
         beat_dots(st->aksharas>12?128:120,173,cm_now(CP_TALA),st->akshara,st->aksharas!=0,1);
     else {
         cv_rect(0,168,240,16,ink);
-        ui_control(120,168,ui.paused?"PAUSED   ^PLAY^ GOES ON   HOLD ^PLAY^ ENDS":plat_ms()/3000%3==1?"^SEQ^ PRACTICE   ^FX^ SOUND   PRESS ^PLAY":plat_ms()/3000%3==2?"^REC^ RECORD   ^ARP^ SONGS   PRESS ^PLAY":"^ENV^ DRONE  ^LFO^ TALA  ^SCL^ RAGA  PRESS ^PLAY",1);
+        static const char *const say[]={"^SCL^ RAGA   ^FX^ SOUND   PRESS ^PLAY","^SEQ^ PRACTICE    PRESS ^PLAY",
+            "^ENV^ DRONE   ^LFO^ TALA   PRESS ^PLAY","^REC^ ^ARP^ SONGS    PRESS ^PLAY"};
+        if (ui.paused) ui_control(120,168,"PAUSED   ^PLAY^ GOES ON   HOLD ^PLAY^ ENDS",1);
+        else ui_control_in(&FONT_B,120,167,say[plat_ms()/3000%4],1);
     }
 }

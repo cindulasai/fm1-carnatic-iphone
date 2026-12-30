@@ -4,10 +4,11 @@
 static const char *const courses[]={"SHRUTI MATCH","SWARA EAR","ALANKARA","GEETHAM",
                                     "RAGA QUIZ","OCTAVES","KALPANASWARA","PROGRESS",
                                     "PHRASES","MISSING SWARA","GAMAKA","DAILY","SWARAJATI","VARNAM",
-                                    "LAKSHANA","COMPARE","ADAPTIVE GURU","KORVAI","GAMAKA CLASS","MANODHARMA","TALA MASTER","ABOUT","RESET","SARALI + JANTA","HELP & SECRETS"};
+                                    "LAKSHANA","COMPARE","ADAPTIVE GURU","KORVAI","GAMAKA CLASS","MANODHARMA","TALA MASTER","ABOUT","RESET","SARALI + JANTA","HELP & SECRETS","MY MUSIC"};
 #define ABOUT COURSE_COUNT                 /* the list's last entry, not a course: about_ui.h, studio.page 3 */
 #define RESET (COURSE_COUNT+1)             /* before it, not a course either: reset_ui.h, studio.page 4 */
 #define LESSONS (COURSE_COUNT+2)           /* the lesson book */
+#define MUSIC (COURSE_COUNT+4)             /* what has been heard and practised: stats_ui.h, studio.page 7 */
 #define HELP (COURSE_COUNT+3)              /* the list's first entry, a click left of the lesson book: help_ui.h, studio.page 6 */
 /* The list as it is shown. Course numbers, and with them the saved progress, keep their old order. */
 static const struct { const char *name; uint8_t n, at[7]; } groups[]={
@@ -16,7 +17,7 @@ static const struct { const char *name; uint8_t n, at[7]; } groups[]={
     {"EAR",7,{ECHO,EAR,GAP,IDENTIFY,COMPARE,LAKSHANA,GURU}},
     {"RHYTHM",2,{RHYTHM,KORVAI}},
     {"REPERTOIRE",5,{GEETHAM,SWARAJATI,VARNAM,KALPANA,MANODHARMA}},
-    {"MORE",3,{PROGRESS,RESET,ABOUT}},
+    {"MORE",4,{MUSIC,PROGRESS,RESET,ABOUT}},
 };
 #define GROUPS ((int)(sizeof groups/sizeof *groups))
 static int group_of(int mode,int *row)
@@ -269,7 +270,7 @@ static void places_open(int old)           /* what was read, into the lessons; o
         if (*bpm && (*bpm<40 || *bpm>140)) *bpm=60;
         overrides[m<COURSE_COUNT?CM_REC+m:CM_LFO]=*how&31;
     }
-    if (places.last>HELP) places.last=LESSONS;
+    if (places.last>MUSIC) places.last=LESSONS;
     if (places.last==PROGRESS || places.last>=COURSE_COUNT) places.back=places.back==IN_SCHOOL?IN_SCHOOL:0;
     singer_use(places.singer&3);
     studio.mode=places.last;
@@ -383,8 +384,9 @@ static int studio_raga(int m,int id,int delta)
     return id;
 }
 
-enum { RESET_RAGA, RESET_ALL, RESET_SCORES, RESET_FACTORY, RESETS };
+enum { RESET_RAGA, RESET_ALL, RESET_SCORES, RESET_MUSIC, RESET_FACTORY, RESETS };
 static void reset_input(uint32_t down,int d);
+static void music_input(uint32_t down,int d);
 static int studio_input(uint32_t down,uint32_t keys)
 {
     if (!studio.page) return 0;
@@ -435,6 +437,10 @@ static int studio_input(uint32_t down,uint32_t keys)
         } else if (down&(1u<<B_PLAY) && studio.mode==HELP) {
             studio.page=6;
             help_go(0);
+        } else if (down&(1u<<B_PLAY) && studio.mode==MUSIC) {
+            studio.page=7;
+            studio.row=0;
+            music_input(0,0);
         } else if (down&(1u<<B_PLAY) && studio.mode==RESET) {
             studio.page=4;
             studio.row=studio.set=studio.saved=0;
@@ -451,6 +457,7 @@ static int studio_input(uint32_t down,uint32_t keys)
         if (d) about_turn(d);
         return 1;
     }
+    if (studio.page==7) { music_input(down,sel+set+jump); return 1; }
     if (studio.page==4) { reset_input(down,sel); return 1; }
     int m=studio.mode;
     if (down&(1u<<B_SAVE)) { studio_save(); return 1; }

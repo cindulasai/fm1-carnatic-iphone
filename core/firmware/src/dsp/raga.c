@@ -613,7 +613,8 @@ static const raga_t RAGAS[RAGA_N] = {
     {"SOWRASHTRAM", "JANYA OF 17", 7,
      {S_SA, S_R1, S_G3, S_M1, S_PA, S_D2, S_N3}, {C_SA, C_R1, C_G3, C_M1, C_PA, C_D2, C_N3},
      {GK_PLAIN, GK_NU, GK_NU, GK_KL, GK_PLAIN, GK_KL, GK_PLAIN}, B(0) | B(3), B(3) | B(5),
-     {"S R G M P M D N S'", "S' N D N D P M G R S", "R G M P M D N", "S' N D N D P", "P M G R S", "R G M P M"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"R S N, D, N, S", "M G R G M P M", "D P M G R S", "N D P M G R", "P M G R G M P", "S' N D N D P M G R S"},
      "S R G M P M D N S'", "S' N D N D P M G R S"},
     {"HAMIR KALYANI", "JANYA OF 65", 7,
      {S_SA, S_R2, S_G3, S_M2, S_PA, S_D2, S_N3}, {C_SA, C_R2, C_G3, C_M2, C_PA, C_D2, C_N3},
@@ -644,7 +645,8 @@ static const raga_t RAGAS[RAGA_N] = {
     {"NARAYANI", "JANYA OF 28", 6,
      {S_SA, S_R2, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_M1, C_PA, C_D2, C_N2},
      {GK_PLAIN, GK_KU, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(1), B(1) | B(2),
-     {"S R M P D S'", "S' N D P M R S", "M P D S'", "D P M R S", "S R M P", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R M P D S'", "P D S' R'", "S N, D, S", "D P D S'", "N D P M", "S' N D P M R S"},
      "S R M P D S'", "S' N D P M R S"},
     {"MALAVI", "JANYA OF 28", 7,
      {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N2},
@@ -659,17 +661,20 @@ static const raga_t RAGAS[RAGA_N] = {
     {"KUMUDAKRIYA", "JANYA OF 51", 6,
      {S_SA, S_R1, S_G3, S_M2, S_D1, S_N3}, {C_SA, C_R1, C_G3, C_M2, C_D1, C_N3},
      {GK_PLAIN, GK_NU, GK_NU, GK_KL, GK_KL, GK_PLAIN}, B(0) | B(3), B(3) | B(4),
-     {"S R G M D S'", "S' N D M G R S", "G M D S'", "D M G R S", "S R G M", "S' N D M"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"R G M G M D", "G M D M G R", "N D M G M", "D M G M G R", "G R S N, D, S", "S' N D M G R S"},
      "S R G M D S'", "S' N D M G R S"},
     {"SALAGABHAIRAVI", "JANYA OF 22", 7,
      {S_SA, S_R2, S_G2, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_G2, C_M1, C_PA, C_D2, C_N2},
      {GK_PLAIN, GK_NU, GK_KU, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(3), B(3) | B(2),
-     {"S R M P D S'", "S' N D P M G R S", "M P D S'", "P M G R S", "S R M P", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R M P D S'", "S R S N, D, P,", "P D P M G R", "P M G R S R", "N D P D P M", "N D P M G R S"},
      "S R M P D S'", "S' N D P M G R S"},
     {"VASANTABHAIRAVI", "JANYA OF 14", 6,
      {S_SA, S_R1, S_G3, S_M1, S_D1, S_N2}, {C_SA, C_R1, C_G3, C_M1, C_D1, C_N2},
      {GK_PLAIN, GK_NU, GK_KU, GK_PLAIN, GK_KL, GK_PLAIN}, B(0) | B(2), B(2) | B(4),
-     {"S R G M D N S'", "S' N D M G R S", "M D N S'", "D M G R S", "S R G M", "S' N D M"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"M G R S N, D, N, S", "M G R S R G M", "R S R G M D M G", "N D N D M G M", "N D N S' N D", "S' N D M G R S"},
      "S R G M D N S'", "S' N D M G R S"},
     {"SUDDHA SIMANTINI", "JANYA OF 8", 6,
      {S_SA, S_R1, S_G2, S_M1, S_PA, S_D1}, {C_SA, C_R1, C_G2, C_M1, C_PA, C_D1},
@@ -694,22 +699,26 @@ static const raga_t RAGAS[RAGA_N] = {
     {"BALAHAMSA", "JANYA OF 28", 7,
      {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N2},
      {GK_PLAIN, GK_KU, GK_NU, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(1), B(1) | B(3),
-     {"S R M P D S'", "S' N D P M R M G S", "M P D S'", "M R M G S", "S R M P", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S N, D, P, D, S R", "R M P D P M", "P D S' R' M' G'", "S' N D P M R M G S", "M P D P M R", "N D P D S'"},
      "S R M P D S'", "S' N D P M R M G S"},
     {"NAGAGANDHARI", "JANYA OF 20", 7,
      {S_SA, S_R2, S_G2, S_M1, S_PA, S_D1, S_N2}, {C_SA, C_R2, C_G2, C_M1, C_PA, C_D1, C_N2},
      {GK_PLAIN, GK_NU, GK_KU, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(3), B(3) | B(2),
-     {"S R M G M P D N S'", "S' N D P M G R S", "P D N S'", "P M G R S", "S R M G", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R M G R S", "S N, D, P, D, N, S", "N S' R' S' N D P", "N S' N D P M", "N D P M G R S", "N S' R' M' G' R' S'"},
      "S R M G M P D N S'", "S' N D P M G R S"},
     {"GOWLIPANTU", "JANYA OF 15", 7,
      {S_SA, S_R1, S_G3, S_M1, S_PA, S_D1, S_N3}, {C_SA, C_R1, C_G3, C_M1, C_PA, C_D1, C_N3},
      {GK_PLAIN, GK_NU, GK_NU, GK_KL, GK_PLAIN, GK_KL, GK_PLAIN}, B(0) | B(3), B(3) | B(5),
-     {"S R M P N S'", "S' N D P M D M G R S", "M P N S'", "D M G R S", "S R M P", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"P M G R M P N S'", "P N S' R' S'", "S' N D P M P", "G R S N, D, P,", "N D P M G R S", "P M G R S R"},
      "S R M P N S'", "S' N D P M D M G R S"},
     {"GUNDAKRIYA", "JANYA OF 15", 7,
      {S_SA, S_R1, S_G3, S_M1, S_PA, S_D1, S_N3}, {C_SA, C_R1, C_G3, C_M1, C_PA, C_D1, C_N3},
      {GK_PLAIN, GK_NU, GK_NU, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(3), B(3) | B(4),
-     {"S R M P N S'", "S' N P D P M G R S", "M P N S'", "P M G R S", "S R M P", "S' N P D"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R M P N S'", "S R M G R S", "P M G R S R M", "D P M P M G R S", "P N S' R' S' N P D", "G R S N, P, N, S R"},
      "S R M P N S'", "S' N P D P M G R S"},
     {"KOKILADHWANI", "JANYA OF 28", 7,
      {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N2},
@@ -729,12 +738,14 @@ static const raga_t RAGAS[RAGA_N] = {
     {"MEGHARANJANI", "JANYA OF 15", 5,
      {S_SA, S_R1, S_G3, S_M1, S_N3}, {C_SA, C_R1, C_G3, C_M1, C_N3},
      {GK_PLAIN, GK_NU, GK_NU, GK_KL, GK_KU}, B(0) | B(3), B(3) | B(4),
-     {"S R G M N S'", "S' N M G R S", "G M N S'", "N M G R S", "S R G M", "S' N M G"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R M G M N S'", "S R M G S R S", "N M G M N S' R'", "S' N M G M N S'", "M G M N S' R' S'", "S' N M G R S"},
      "S R G M N S'", "S' N M G R S"},
     {"RAMAPRIYA", "MELA 52", 7,
      {S_SA, S_R1, S_G3, S_M2, S_PA, S_D2, S_N2}, {C_SA, C_R1, C_G3, C_M2, C_PA, C_D2, C_N2},
      {GK_PLAIN, GK_KU, GK_NU, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(1), B(1) | B(3),
-     {"S R G M P D N S'", "S' N D P M G R S", "P D N S'", "P M G R S", "S R G M", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R G M P M P D", "P M G R S R S", "G R G R S N,", "G R G M P D", "S' N D P M G R S", "S R G M P D N S'"},
      "S R G M P D N S'", "S' N D P M G R S"},
     {"GAMANASHRAMA", "MELA 53", 7,
      {S_SA, S_R1, S_G3, S_M2, S_PA, S_D2, S_N3}, {C_SA, C_R1, C_G3, C_M2, C_PA, C_D2, C_N3},
@@ -749,7 +760,8 @@ static const raga_t RAGAS[RAGA_N] = {
     {"NATAKAPRIYA", "MELA 10", 7,
      {S_SA, S_R1, S_G2, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R1, C_G2, C_M1, C_PA, C_D2, C_N2},
      {GK_PLAIN, GK_NU, GK_KU, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KU}, B(0) | B(2), B(2) | B(6),
-     {"S R G M P D N S'", "S' N D P M G R S", "P D N S'", "P M G R S", "S R G M", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R G M P D N S'", "P M G R S N, D,", "R S R S N, D, N, S", "N D N S' N D N", "M P M G R S", "M G M G R S"},
      "S R G M P D N S'", "S' N D P M G R S"},
     {"KOKILAPRIYA", "MELA 11", 7,
      {S_SA, S_R1, S_G2, S_M1, S_PA, S_D2, S_N3}, {C_SA, C_R1, C_G2, C_M1, C_PA, C_D2, C_N3},
@@ -769,7 +781,8 @@ static const raga_t RAGAS[RAGA_N] = {
     {"RASIKAPRIYA", "MELA 72", 7,
      {S_SA, S_G2, S_G3, S_M2, S_PA, S_N2, S_N3}, {C_SA, C_G2, C_G3, C_M2, C_PA, C_N2, C_N3},
      {GK_PLAIN, GK_KU, GK_NU, GK_PLAIN, GK_PLAIN, GK_KL, GK_PLAIN}, B(0) | B(1), B(1) | B(5),
-     {"S R G M P D N S'", "S' N D P M G R S", "P D N S'", "P M G R S", "S R G M", "S' N D P"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R S N, D, N, S", "N R' S' N D N", "N P N P M P", "S R G M P D N S'", "S' N D P M G R S", "P M G R S"},
      "S R G M P D N S'", "S' N D P M G R S"},
     {"VIJAYASHRI", "JANYA OF 47", 6,
      {S_SA, S_R1, S_G2, S_M2, S_PA, S_N2}, {C_SA, C_R1, C_G2, C_M2, C_PA, C_N2},
@@ -785,7 +798,8 @@ static const raga_t RAGAS[RAGA_N] = {
     {"ASAVERI", "JANYA OF 8", 7,
      {S_SA, S_R1, S_G2, S_M1, S_PA, S_D1, S_N2}, {C_SA, C_R1, C_G2, C_M1, C_PA, C_D1, C_N2},
      {GK_PLAIN, GK_NU, GK_KU, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KU}, B(0) | B(2) | B(4), B(2) | B(5),
-     {"S R M P D S'", "S' N S' P D P M G R S", "S R M P D", "P M G R S", "S' N S' P D", "R M P D S'"},
+     /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
+     {"S R M P D S'", "P D P M P", "M P D S' R'", "D P M P M G R S", "M P D P M G R", "R S R N, S P, D,"},
      "S R M P D S'", "S' N S' P D P M G R S"},
 };
 
@@ -959,6 +973,7 @@ static const char *const ALT[RAGA_N] = {
     [76] = "S' N D M G S",                /* Nattaikurinji's avarohana in the SSP; these three: docs/RAGA_PHRASES.md */
     [112] = "N, D, P, R",                 /* Dwijavanti */
     [117] = "P M D P",                    /* Hamir Kalyani */
+    [150] = "R N, S",                     /* Asaveri */
 };
 #define NPOS (4 * RAGA_MAXN + 1)
 /* Rows are initialized by build() on first use. */

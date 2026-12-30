@@ -19,10 +19,10 @@ static void songs_draw(void)
             cv_rect(0, 24, 240, 2, dim_col);
             cv_rect(0, 24, room * 240 / PLAT_SONGS, 2, few ? coral : mint);
         }
-        if (!n && !half) ui_text(120, 70, &FONT_S, "NO SONGS YET", silk, 1);
+        if (!n && !half) ui_text(120, 70, &FONT_S, "NO SONGS YET", white, 1);
         for (int i = half * 4; i < half * 4 + 4 && top + i < n; i++) {
             int song = list[top + i], y = (half ? 0 : 28) + (i & 3) * 23, now = song == tape.row;
-            uint16_t c = now ? ink : silk;
+            uint16_t c = now ? ink : white;
             plat_song(song, &info, &secs);
             cv_rect(6, y, 224, 21, now ? ivory : plum);
             song_num(t, song + 1);
@@ -58,7 +58,7 @@ static void songs_draw(void)
                     *e = 0;
                     if (k == 4 && text_w(&FONT_XS, w) > 232) was[-5] = 0;      /* (too long: without the tala) */
                 }
-                ui_text(120, 91, &FONT_XS, w, sandal, 1);
+                ui_text(120, 91, &FONT_XS, w, cream, 1);
             }
             ui_control(120, 105, !n ? "^REC^ RECORDS   ^SAVE^ KEEPS   ^ARP^ BACK" : tape.on == tape.row + 1 ? "^PLAY^ STOP   ^OCT-^ DELETE   ^ARP^ BACK" :
                        tape.make ? "^SELECT^ CHOOSE  ^OCT-^ DELETE  ^ARP^ LATER" : "^PLAY^ LISTEN   ^OCT-^ DELETE   ^ARP^ BACK", 1);
@@ -68,22 +68,24 @@ static void songs_draw(void)
     }
 }
 
-static void song_badge(void)               /* the stage's title, on the left: recording, not saved yet, or the song playing. */
+static int song_badge(void)               /* the stage's title, on the left: recording, not saved yet, or the song playing. */
 {
     cm_song_t s;
     char t[8];
     uint16_t red = battery_low ? silk : coral;            /* (the title is red then) */
     cm_song_state(&s);
     if (tape.on) {
-        ui_text(22, 2, &FONT_XS, song_name(tape.on - 1), mint, 1);
-        cv_rect(0, 17, s.total ? (int)(240u * (s.secs < s.total ? s.secs : s.total) / s.total) : 0, 2, gold);
-        return;
+        ui_text(4, 5, &FONT_B, song_name(tape.on - 1), mint, 0);
+        cv_rect(0, TITLE_H-2, s.total ? (int)(240u * (s.secs < s.total ? s.secs : s.total) / s.total) : 0, 2, gold);
+        return 4 + text_w(&FONT_B, song_name(tape.on - 1));
     }
-    cv_rect(5, 6, 7, 7, red), cv_rect(6, 5, 5, 9, red);
+    cv_rect(4, 9, 9, 7, red), cv_rect(5, 8, 7, 9, red);
     if (tape.rec == REC_ON) {              /* what is left for it, a line that shrinks */
         int n = song_room(&s), all = SONG_LOG / SONG_MINUTE;
-        cv_rect(0, 17, n * 240 / all, 2, n <= SONGS_FEW ? red : mint);
+        cv_rect(0, TITLE_H-2, n * 240 / all, 2, n <= SONGS_FEW ? red : mint);
     }
     if (tape.rec == REC_ON) song_time(t, s.secs);
-    ui_text(16, 2, &FONT_XS, tape.rec == REC_ON ? t : "SAVE?", tape.rec == REC_ON ? silk : red, 0);
+    const char *say = tape.rec == REC_ON ? t : "SAVE?";
+    ui_text(16, 5, &FONT_B, say, tape.rec == REC_ON ? white : red, 0);
+    return 16 + text_w(&FONT_B, say);
 }
