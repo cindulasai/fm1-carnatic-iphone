@@ -132,6 +132,8 @@ static int temple;                                      /* the periya melam (vx_
 static int32_t temple_t;                                /* samples since it began, to 3 s: the concert's drums rung out */
 static int tp_rest;                                     /* the tanpura rung out under the ottu: not computed */
 static float lv_tanpura = 0.7f, lv_mridangam = 0.75f, lv_lead = 0.85f, lv_reverb = 0.3f;
+/* the leads nearer one loudness, by measure (tests/host/loudness_test.c); a 0 is a 1 */
+static const float lead_trim[VX_NLEAD] = {[VX_SLIDE] = 1.68f, [VX_CHITRAVINA] = 1.33f, [VX_SAX] = 1.26f, [VX_JALA] = 1.26f, [VX_SWARA_WOMAN] = 0.84f};
 /* A knob from a preset's own place, by t (at most reach either way): where a limit is nearer than that, the knob's whole half
  * goes just as far as the limit, so no stretch of it does nothing. */
 static float knob_span(float preset, float t, float reach, float lo, float hi)
@@ -198,11 +200,11 @@ float vx_string_level(int s) { return s >= 0 && s < VX_NSTRING ? fm_clampf(tp[s]
  * VIOLIN  a bowed waveguide string (McIntyre, Schumacher and Woodhouse; J. O. Smith's bowed string): two delay lines
  *         meet at the bow, whose friction is a stick-slip curve of the velocity difference; the finger is the nut end
  *         and slides with the pitch. A bridge-hill resonance colours it. The rosin (v12): the bow's speed jitters
- *         with it (the string's own noise, T. N. Krishnan's -52 dB between partials), a little scratch above 2.7 kHz (both
+ *         with it (the string's own noise, -52 dB between partials), a little scratch above 2.7 kHz (both
  *         dull since 25 December 2026: white, they were heard as a hiss);
  *         each stroke lands the bow a little nearer the bridge or the board, so its notch moves.
- * FLUTE   an open pipe, additive (v12; docs/V12_FLUTE_VIOLIN.md): eight harmonics as a master's held notes measure,
- *         the fundamental strongest, about 5 dB less each two (S. A. Shashidhar), brightening as the square of the
+ * FLUTE   an open pipe, additive (v12; docs/V12_FLUTE_VIOLIN.md): eight harmonics as Carnatic players' held notes measure,
+ *         the fundamental strongest, about 5 dB less each two, brightening as the square of the
  *         breath; the jet's noise beside it; a chiff of breath as the note speaks; the low register soft.
  * GUITAR  a steel-string acoustic (v9; docs/GUITAR_RESEARCH.md): the veena's plucked string without its jawari (a
  *         straight saddle: clean, harmonic partials), picked nearer the bridge; two polarisations a hair apart, the
@@ -304,6 +306,7 @@ static int hand_plays(int v)
     return v == VX_VIOLIN || v == VX_FLUTE || v == VX_GUITAR || v == VX_NADASWARAM || v == VX_MANDOLIN || v == VX_SAX ||
            v == VX_SLIDE;
 }
+#include "looks.h"
 #include "recital.h"
 typedef struct { dl_t neck, bridge; float lp, nz, bo, bt, fn, fb, k, ce, ch, eh[128]; int in, ib, lh, hold, run; uint32_t rs, n; bq_t hill; } bw_t;   /* a bowed string: its two
                      * halves, bridge, body; the rosin's lowpass (nz), the bow's place (bo, gliding to bt), the rosin's
@@ -363,6 +366,7 @@ typedef struct {
 } ais_t;
 static ais_t ais;
 static float gt_body, gt_direct, gt_air, gt_top, gt_high;
+static float gt_push = 1.0f;
 static void guitar_tone(int ch, const float t[4])
 {
     static const gt_colour_t style[] = {
@@ -373,6 +377,7 @@ static void guitar_tone(int ch, const float t[4])
         {0.095f, 0.14f, 0.56f, 0.09f, 0.15f, 1.45f} /* Slide */
     };
     gt = style[ch];
+    gt_push = ch == 3 ? 2.0f : 1.0f;                  /* (the palm takes 9 dB: picked harder) */
     gt.pos *= 1.0f - 0.64f * t[0];
     gt.noise *= 1.0f + 0.7f * t[0];
     gt.bright += (t[1] < 0 ? 0.32f : 0.16f) * t[1];
@@ -608,7 +613,7 @@ static int fl_rest;                                     /* a note after a rest, 
 static float fl_weight[8], fl_air, fl_dark, fl_chiff, fl_blow, fl_bloom, fl_step[8];
 static void flute_tone(int ch, const float t[4])
 {
-    /*                     venu  Mali  bass  airy */
+    /*                     venu  rich  bass  airy */
     static const float edge[] = {1, 2, 0.55f, 0.7f, 1};
     static const float air[] = {1, 1, 2.9f, 10.5f, 1};
     /* more breath is lower breath, beside the tone: over 3 kHz it is only hiss (heard on large speakers, 25 December 2026) */
@@ -658,17 +663,18 @@ static struct {
     int custom, fiddle, fade;
 } backing;
 
-void vx_backing(int ch, const float t[4], int level)
+void vx_backing(int ch, const float turned[4], int level)
 {
     if (!vx_has_violin(ld.voice))
         return;
-    if ((unsigned)ch >= VX_CHARACTERS)
-        ch = 0;
+    float t[4];
+    int plain = !ch && !turned[0] && !turned[1] && !turned[2] && !turned[3];
+    ch = look_wear(1, VX_VIOLIN, ch, turned, t);
     int use_fiddle = ch == VX_AISLING;
     if (backing.fiddle != use_fiddle && ac.on)
         backing.fade = 128;
     backing.fiddle = use_fiddle;
-    backing.custom = ch || t[0] || t[1] || t[2] || t[3];
+    backing.custom = !plain;
     backing.target = fm_clampf((float)level * 0.02f, 0, 2);
     if (!ac.on && ac.env < 1e-4f)
         backing.level = backing.target;
@@ -746,12 +752,16 @@ static void swara_begin(int fresh);
 static void swara_reset(void);
 static void swara_free(int on);
 
-void vx_tone(int voice, int ch, const float t[4])
+void vx_tone(int voice, int ch, const float turned[4])
 {
+    float t[4];
+    const look_t *was = dress[0].l;
     if ((unsigned)voice >= VX_NLEAD)
         return;
-    if ((unsigned)ch >= VX_CHARACTERS)
-        ch = 0;
+    ch = look_wear(0, voice, ch, turned, t);
+    pn_tines = voice == VX_KEYS && dress[0].l == &LOOK[VX_KEYS][4];
+    if (was != dress[0].l && ld.on)
+        ais.fade = 128;                    /* (joined to where the last preset was) */
     if (vx_singer(voice)) { swara_tone(voice,ch,t); return; }
     if (voice >= VX_KEYS) { family_tone(voice,ch,t); return; }
     if (voice >= VX_MANDOLIN) { recital_tone(voice,ch,t); return; }
@@ -846,6 +856,7 @@ void vx_lead_on(float hz, float vel)
     int fresh = !ld.on && ld.env < 0.1f;
     if (ld.on && (ld.voice == VX_SAX || ld.voice == VX_HARMONIUM || ld.voice == VX_FUSION || ld.voice == VX_SYNTH)) ais.fade = 128;      /* (the dip and the
                                                 * reed's next register begin at once: joined, or they tick) */
+    look_strike(0);
     ais.attack = 1.0f;
     live.bite = 1.0f, live.n = 0;
     if (ld.voice >= VX_KEYS && ld.voice<=VX_FUSION) family.transient=1;
@@ -863,8 +874,8 @@ void vx_lead_on(float hz, float vel)
         gt_body = gt.body;
         guitar_tune(hz);
         float pos = gt.pos * (1.0f + 0.16f * hand.spot), rough = gt.noise * (1.0f + 0.3f * hand.push);
-        ks_pluck(&gs_h, (1.0f - gt.share) * GT_AMP * vel, pos, rough);
-        ks_pluck(&gs_v, gt.share * GT_AMP * vel, pos, rough);
+        ks_pluck(&gs_h, (1.0f - gt.share) * GT_AMP * vel * gt_push, pos, rough);
+        ks_pluck(&gs_v, gt.share * GT_AMP * vel * gt_push, pos, rough);
     } else if (ld.voice == VX_NADASWARAM) {
         ng.fast = ld.on || ld.env > 0.1f ? 1.0f : 0.0f;  /* in a phrase: tongued; from silence: a swell */
         if (ld.on)
@@ -911,6 +922,7 @@ void vx_acc_on(float hz, float vel)
         n2.fast = ac.on || ac.env > 0.1f ? 1.0f : 0.0f;  /* tongued in a phrase; from silence a swell */
     if (ac.on)
         ac.env *= 0.6f;                                 /* a bow change; a tongued note */
+    look_strike(1);
     ac.on = 1;
 }
 void vx_acc_pitch(float hz) { ac.target = clamp_hz(hz, ac.target); }
@@ -1110,7 +1122,7 @@ static float lead(float hz)
          * FLUTE_VIOLIN.md): a low note richer, a high one nearly pure; fewer of them blown softly. The breath's noise under
          * it falls away above 2 kHz, follows the blowing, and leads as a note speaks */
         static const float REG[3][8] = {{1.0f, 0.224f, 0.120f, 0.100f, 0.040f, 0.030f, 0.016f, 0.014f},    /* 330 Hz */
-                                        {1.0f, 0.224f, 0.0708f, 0.0708f, 0.0178f, 0.0178f, 0.0063f, 0.0050f},   /* 587: the master's */
+                                        {1.0f, 0.224f, 0.0708f, 0.0708f, 0.0178f, 0.0178f, 0.0063f, 0.0050f},   /* 587 */
                                         {1.0f, 0.085f, 0.020f, 0.008f, 0.0025f, 0.0018f, 0.001f, 0.001f}};  /* 950 */
         static const float SOFT[8] = {1.0f, 0.40f, 0.22f, 0.22f, 0.09f, 0.09f, 0.05f, 0.04f};      /* of those, blown softly */
         float s = 0.0f, n, ph, s1;
@@ -1123,7 +1135,7 @@ static float lead(float hz)
                 live_wander(0);
             hz *= live.bend;
             fl_bloom += (1.0f / 220.0f) * ((ld.on ? 1.0f : 0.0f) - fl_bloom);          /* (the tone opens over ~150 ms) */
-            float br = ld.env * ld.brs * ld.vel * live.swell * (1.15f + 0.25f * fl_bloom), reg = FL_REG * FL_OUT * ld.vel * live.lift * live.swell, w;   /* (the master's spectrum at vel 0.7, the
+            float br = ld.env * ld.brs * ld.vel * live.swell * (1.15f + 0.25f * fl_bloom), reg = FL_REG * FL_OUT * ld.vel * live.lift * live.swell, w;   /* (the spectrum at vel 0.7, the
                                                      * alapana's; brightness grows as the square: soft, nearly a sine) */
             float at = hz < 587.0f ? fm_clampf((hz - 330.0f) * (1.0f / 257.0f), 0.0f, 1.0f) : 1.0f + fm_minf((hz - 587.0f) * (1.0f / 363.0f), 1.0f);
             float aim[8];
@@ -1285,7 +1297,7 @@ static void left_head(int k, float vel)
 }
 
 /* ------------------------------------------------------------------ ghatam, kanjira ---
- * GHATAM   a clay pot. Its shell: six modes measured from T. H. Vinayakram's ensemble (docs/GHATAM.md), the lowest near
+ * GHATAM   a clay pot. Its shell: six modes measured on ghatams in concert (docs/GHATAM.md), the lowest near
  *          760 Hz and the clay's ring at 1.6-2.7 kHz, struck near the neck (nam) or clipped by the fingertips (ki). Its mouth: the air in
  *          the pot is a Helmholtz resonator near madhya Sa (gumki: the open palm on the mouth), its radiation damping
  *          heavy; the player closes the mouth on the belly and the pitch sinks.
@@ -1886,6 +1898,7 @@ void vx_init(void)
     for (int j=VX_MANDOLIN;j<VX_KEYS;j++) recital_tone(j,0,neutral);
     solo = (solo_t){0};
     fx = (effect_t){0};
+    dress[0] = dress[1] = (dress_t){0};
     for (int j=0;j<7;j++) {
         sympathetic_bank[j]=(bq_t){0};
         vx_resonance(j,sa_hz*fm_exp2f((float)j/7));
@@ -2030,9 +2043,14 @@ void vx_render(float *l, float *r, int n)
     tg *= room.player[0];
     send *= room.send;
     /* the levels go to where a knob or a preset puts them in about 10 ms: no click */
-    static float level[5];
-    const float goal[5] = {tg, send, lv_lead * lv_lead, lv_mridangam, room.width};
+    static float level[5], beside;
+    const float trim = lead_trim[ld.voice] > 0.0f ? lead_trim[ld.voice] : 1.0f, second = fm_maxf(lv_lead, 0.4f);
+    float ag = levels_on ? beside : second * second * trim, ag_by;
+    const float goal[5] = {tg, send, lv_lead * lv_lead * trim, lv_mridangam, room.width};
     float at[5], by[5], drum[3], drum_by[3];
+    /* (ag: the violinist beside the lead, level with it, but still there when the lead is turned down to nothing) */
+    beside = glide(ag, second * second * trim);
+    ag_by = (beside - ag) / (float)n;
     int moving = 0;
     for (i = 0; i < 5; i++) {
         at[i] = levels_on ? level[i] : goal[i];
@@ -2069,6 +2087,8 @@ void vx_render(float *l, float *r, int n)
          * read point moves: Doppler), so every voice aims half a period behind along the contour's present slope
          * (measured: the contour test's error is least there, for all three) */
         float aim = ld.target - (ld.target - ld.prev) * 0.5f * (VX_SR / ld.target) / (float)n;
+        if (ld.voice == VX_VIOLIN)        /* (a jump to the next note in one bow: no dip past it on the way) */
+            aim = fm_clampf(aim, fm_minf(ld.prev, ld.target) * 0.97f, fm_maxf(ld.prev, ld.target) * 1.03f);
         ld.prev = ld.target;
         ld.target = lead_register(fm_clampf(aim, 50.0f, 1600.0f));
     }
@@ -2092,6 +2112,19 @@ void vx_render(float *l, float *r, int n)
         if (!ld.on)                                     /* the fretting finger lifts: damped, -60 dB in 0.25 s */
             gs_h.g = gs_v.g = fm_powf(0.001f, 1.0f / (0.25f * fm_clampf(ld.target, 30.0f, 4000.0f)));
     }
+    static float lead_out[VX_BLOCK], beside_out[VX_BLOCK];
+    const int dressed = dress[0].l != 0, dressed2 = dress[1].l && vx_has_violin(ld.voice) && (ac.on || ac.env > 1e-4f);
+    if (dressed) {                                      /* (looks.h: the presets past the first) */
+        for (i = 0; i < n; i++) lead_out[i] = lead(hz0 + step * (float)(i + 1));
+        look_sound(0, lead_out, n);
+    }
+    if (dressed2) {
+        for (i = 0; i < n; i++) {
+            ac.env += ((ac.on ? 1.0f : 0.0f) - ac.env) * (ac.on ? 0.0006f : 0.0012f);
+            beside_out[i] = backing_violin(ahz0 + astep * (float)(i + 1));
+        }
+        look_sound(1, beside_out, n);
+    }
     for (i = 0; i < n; i++) {
         float L = 0.0f, R = 0.0f, wet = 0.0f, hl, hr;
         if (moving) {
@@ -2101,7 +2134,7 @@ void vx_render(float *l, float *r, int n)
         const float lg = at[2], beat = at[3];
         tg = at[0];
         {
-            float y = lead(hz0 + step * (float)(i + 1)) * lg;
+            float y = (dressed ? lead_out[i] : lead(hz0 + step * (float)(i + 1))) * lg;
             /* Remove a phase discontinuity on changing synthesis model mid-note.
              * Fade the difference away over 2.9 ms without running both models. */
             if (ais.fade) {
@@ -2115,11 +2148,16 @@ void vx_render(float *l, float *r, int n)
             R += y * 0.5f;
             wet += y * 0.8f;
         }
-        if (vx_has_violin(ld.voice) && (ac.on || ac.env > 1e-4f)) {   /* the violin: 6 dB under the lead, to its right
+        if (dressed2 || (vx_has_violin(ld.voice) && (ac.on || ac.env > 1e-4f))) {   /* the violin: 6 dB under the lead, to its right
                                                                     * (where the violinist sits, seen from the hall) */
             float y;
-            ac.env += ((ac.on ? 1.0f : 0.0f) - ac.env) * (ac.on ? 0.0006f : 0.0012f);
-            y = backing_violin(ahz0 + astep * (float)(i + 1)) * lg * (0.425f * VN_OUT);   /* (v12: 6 dB under the lead's) */
+            if (dressed2)
+                y = beside_out[i];
+            else {
+                ac.env += ((ac.on ? 1.0f : 0.0f) - ac.env) * (ac.on ? 0.0006f : 0.0012f);
+                y = backing_violin(ahz0 + astep * (float)(i + 1));
+            }
+            y = y * (ag += ag_by) * (0.425f * VN_OUT);   /* (v12: 6 dB under the lead's) */
             L += y * 0.38f;
             R += y * 0.62f;
             wet += y * 0.8f;

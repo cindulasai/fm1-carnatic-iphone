@@ -20,7 +20,7 @@
 #define VX_SR 44100.0f
 #define VX_BLOCK 32                       /* the most frames one vx_render() call takes */
 
-enum { VX_AISLING = 4, VX_CHARACTERS };
+enum { VX_AISLING = 4, VX_CHARACTERS, VX_LOOKS = 8 };     /* the models' own styles; the presets of an instrument */
 /* The numbers are in the saves: none may move. VX_VOCAL is an empty place (the first singer's); it means VX_SWARA. */
 enum { VX_VEENA, VX_VIOLIN, VX_FLUTE, VX_GUITAR, VX_NADASWARAM, VX_VOCAL, VX_MANDOLIN, VX_CHITRAVINA, VX_SAX,
        VX_KEYS, VX_VIOLA, VX_SLIDE, VX_JALA, VX_HARMONIUM, VX_FUSION, VX_SWARA, VX_ELECTRIC,
@@ -69,9 +69,10 @@ void vx_ottu(int on);                     /* the ottu (temple only): blown on ma
  * clamped to 50..1600 (NaN: kept as it was). */
 void vx_lead(int voice);                  /* VX_VEENA.. (clamped); a change of voice silences the old one */
 void vx_backing(int ch, const float t[4], int level); /* 0 mute, 50 original, 100 twice the gain */
-void vx_tone(int voice, int ch, const float t[4]);   /* character 0..4, four controls -1..1 (0: its own sound) */
+void vx_tone(int voice, int ch, const float t[4]);   /* preset 0..7, four controls -1..1 (0: its own sound) */
 void vx_lead_on(float hz, float vel);     /* vel 0..1 */
 void vx_lead_pitch(float hz);
+void vx_lead_joined(void);
 void vx_swara_seek(int samples);
 void vx_swara_length(int ms);
 void vx_swara_next(int c);              /* the swara after this one (0: none), after vx_lead_on */

@@ -205,7 +205,7 @@ static int lowest(const raga_t *g)        /* the lowest position at or above man
      * cannot serve as a link in a swara round. */
     switch (g-raga_get(0)) {
     case 20: case 38: return -2;             /* Sahana, Bageshri */
-    case 23: case 35: case 36: return -1;    /* Reethigowla, Kanada, Andolika */
+    case 23: case 35: case 36: case 152: return -1;    /* Reethigowla, Kanada, Andolika; Neelambari ("no movement below mandra nishada": SSP) */
     case 58: case 62: case 69: case 84: return -2;
     case 77: return 0; /* Navarasa Kanada needs lower Ma to return from mandra Pa */
     case 31: return -2;                      /* Kalyanavasantham */
@@ -1265,6 +1265,10 @@ static void tanam_phrase(comp_t *c)
 /* Conventions: the eduppu is where the composition's first note falls in the tala; kalpanaswaras, wherever they
  * start, end at that same place, and the line resumes there (Wikipedia: Swara kalpana; Medium/kavyavriksha:
  * Eduppu). Sangatis are progressive variations of the line. A korvai lands on samam. */
+#ifndef SWARAM_FULL
+#define SWARAM_FULL 1                     /* (0 in the tests of Auto's shorter swaras: tests/run_unit.sh) */
+#endif
+#define SWARAM_OWN(c) (SWARAM_FULL && !(c)->form && (c)->cfg.stage == CS_SWARAM)   /* the SWARAM stage by itself */
 enum { IT_THEME, IT_SANG, IT_SWARA, IT_KORVAI, IT_FINAL, IT_CLOSE, IT_NIRAVAL, IT_TRIK, IT_VARNAM, IT_TURNS, IT_GRAND, IT_VFAST, IT_RAGA, IT_BARE };
 static const uint8_t RLEN[6] = {1, 1, 2, 2, 4, 4};   /* each swaram round's passage, in half cycles */
 static const uint8_t SECOND[6] = {0, 0, 10, 60, 85, 45};   /* the main piece's: the first speed, then the second */
@@ -2270,7 +2274,7 @@ korvai:
     free = mora ? P - 3 * (kp + 1) * PULSE : P - fin;
     for (t = c->t_at, m = 0; free > 0 && m < 136;) {       /* the swaras' lengths */
         int rel = (int)(t - c->g0);
-        if (TL(c)->gati == 4 && rel % TALA_TPA == 0 && free >= TALA_TPA && chance(c, c->form == CF_MAIN ? SECOND[r] : FAST[r])) {
+        if (TL(c)->gati == 4 && rel % TALA_TPA == 0 && free >= TALA_TPA && chance(c, c->form == CF_MAIN || SWARAM_OWN(c) ? SECOND[r] : FAST[r])) {
             for (i = 0; i < 4; i++)
                 d[m++] = PULSE / 2;
             t += TALA_TPA;
@@ -3146,7 +3150,7 @@ static void koraippu_items(comp_t *c, int stage)   /* as far down as the raga ca
 
 static void begin_tala(comp_t *c, int stage)
 {
-    int k, auto_ = c->cfg.stage == CS_AUTO, swst = auto_ ? CS_SWARAM : stage;
+    int k, auto_ = c->cfg.stage == CS_AUTO, own = SWARAM_OWN(c), swst = auto_ ? CS_SWARAM : stage;
     c->g0 = c->grid = (c->now + TALA_TPA - 1) / TALA_TPA * TALA_TPA;
     if (stage == CS_PALLAVI) {                    /* samam, or 1/2, 1, 1 1/2 aksharas after: a purvangam of >= 1 1/2 */
         int top = (TL(c)->anga[0] * TALA_TPA - 3 * PULSE) / PULSE;
@@ -3299,10 +3303,17 @@ static void begin_tala(comp_t *c, int stage)
     } else
         item(c, IT_THEME, 0, CS_SWARAM);
     if (stage == CS_SWARAM || auto_) {
-        for (k = 0; k < 6; k++) {
-            item(c, IT_SWARA, k, swst);
+        static const uint8_t R[6] = {0, 1, 2, 2, 3, 4};       /* (SWARAM alone: the first speed, the second, the koraippu, */
+        for (k = 0; k < 6; k++) {                              /*  flowing, the large korvai, as the concert's main piece) */
+            item(c, IT_SWARA, own ? R[k] : k, swst);
             if (c->acc)
-                item(c, IT_SWARA, k | COMP_IT_VIOLIN, swst);
+                item(c, IT_SWARA, (own ? R[k] : k) | COMP_IT_VIOLIN, swst);
+        }
+        if (own) {
+            item(c, IT_THEME, 0, swst);
+            koraippu_items(c, swst);
+            item(c, IT_SWARA, 4, swst);
+            item(c, IT_GRAND, 0, swst);
         }
         item(c, IT_THEME, 0, swst);                /* the line resumes where the korvai lands */
         item(c, IT_KORVAI, 0, swst);
@@ -3550,7 +3561,7 @@ static const uint8_t FEELS[RAGA_N] = {     /* [docs/FEELING.md] a bit for each f
     242, 211, 70, 250, 135, 242, 22, 169, 202, 74, 98, 210, 227, 199, 225, 197, 50, 6, 221, 34, 86, 226, 22, 34, 6,
     242, 71, 227, 199, 234, 211, 106, 225, 226, 82, 99, 122, 122, 215, 241, 70, 99, 98, 210, 214, 78, 6, 134, 6, 98,
     42, 35, 41, 33, 171, 34, 34, 199, 50, 227, 41, 6, 7, 34, 33, 98, 34, 97, 33, 33, 34, 106, 6, 34, 6,
-    209,
+    209, 135, 242, 147,
 };
 static const uint8_t AGAINST[FEEL_N] = {[FEEL_MORNING] = FEEL_EVENING, [FEEL_EVENING] = FEEL_MORNING, [FEEL_JOY] = FEEL_TENDER, [FEEL_TENDER] = FEEL_JOY};
 int comp_feel_known(int raga) { return FEELS[raga] >> 6; }

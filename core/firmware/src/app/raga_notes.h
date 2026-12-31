@@ -154,4 +154,7 @@ static const struct listening { const char *song,*film,*mood,*time,*by,*movie,*m
     {"BROVA NIKU","","NI ON DESCENT","","TIRUVOTTIYUR TYAGAYYA","","",""}, /* HAMSANARAYANI */
     /* 151 */
     {"CHANDRAM BHAJA","","HEAR THE RI1 GA2 DHA1 NI2","","MUTHUSWAMI DIKSHITAR","","",""}, /* ASAVERI */
+    {"SRI RAMAM","","NI DHA NI, RI GA RI","","MUTHUSWAMI DIKSHITAR","","",""}, /* NARAYANAGOWLA */
+    {"AMBA NEELAYATAKSHI","","LULLABIES. MA SHINES","","MUTHUSWAMI DIKSHITAR","","",""}, /* NEELAMBARI */
+    {"RUDRA KOPA","","LONG GA AND NI","","MUTHUSWAMI DIKSHITAR","","",""}, /* RUDRAPRIYA */
 };

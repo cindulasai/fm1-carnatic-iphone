@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* ABOUT, the last entry of the SEQ list: what this is, whom it thanks, the disclaimer, and the way to the source. The
- * pages are lines set by hand (tests/scenarios/s37_about.cms: every one fits the screen). */
+/* ABOUT, the last entry of the SEQ list: what this is, how it was made, the disclaimer, its thanks, and the way
+ * to the source. The pages are lines set by hand (tests/scenarios/s37_about.cms: every one fits the screen). */
 #define ABOUT_URL "github.com/cindulasai/fm1-carnatic"
 /* https://github.com/cindulasai/fm1-carnatic as a QR code, a row a word, the leftmost module the highest bit; a new
  * address needs a new code */
@@ -15,23 +15,7 @@ static const uint32_t about_qr[QR_N]={
 #define ABOUT_LINES 8
 static const struct { const char *title,*line[ABOUT_LINES]; } about[]={
     {"FREE FOREVER",{0}},
-    {"MY THANK YOU",{
-        "Carnatic music has filled my life",
-        "since childhood, in concerts",
-        "and in film songs.",
-        "It has given me so much.",
-        "",
-        "Now it is my time to give back.",
-        "This is my small offering."}},
-    {"FOR EVERYONE",{
-        "For the young, about to learn.",
-        "For elders, and all who love music.",
-        "Press GLO for a whole concert.",
-        "Touch a few keys and it answers.",
-        "",
-        "When a concert hall is far away,",
-        "let this keep you company."}},
-    {"MADE WITH CARE",{
+    {"EXPERIMENTAL",{
         "Few synths play Carnatic music.",
         "So I gave this one all I had,",
         "with the help of coding agents,",
@@ -39,15 +23,15 @@ static const struct { const char *title,*line[ABOUT_LINES]; } about[]={
         "",
         "Nothing in this world is perfect.",
         "A good ear is the judge."}},
-    {"THE HOMEWORK",{
-        "151 ragas, each with its own",
+    {"THE RESEARCH",{
+        "154 ragas, each with its own",
         "phrases, slides and shakes.",
-        "41 varnams, read note by note",
+        "42 varnams, read note by note",
         "from printed notation.",
         "Books and artists came first.",
         "Where no source was found,",
         "SCL says so: BY LIKENESS."}},
-    {"A GENTLE NOTE",{
+    {"DISCLAIMER",{
         "A hobby project, for joy and learning.",
         "It may have mistakes. It cannot",
         "replace a guru or a live concert.",

@@ -6,6 +6,10 @@ itself a fork of [DUB-1](https://github.com/sbegueria/fm1-dub), a fork of
 [AMB-1](https://github.com/charlesvestal/fm1-amb) by Charles Vestal (GPL-3.0-only), which is built on
 Felucca's platform layer (through X0X and FoMni), and keeps their licence. FM1 Carnatic is based on FM1 Dark (itself after AISLING) and keeps its platform layer; the Carnatic engine and interface replaced that line's music engine (`amb.c`), which is no longer in this tree. If you distribute it, give your recipients its complete corresponding source under the same licence and retain the notices below.
 
+## Changes and source
+
+This is a modified version of the projects above, changed by cindulasai from 8 December 2026 onwards, and released as a whole under `GPL-3.0-only`. Anyone who passes on a built firmware must give the complete source that built that exact file, under the same licence, with the font licences in `assets/fonts/`.
+
 ## Where the code comes from
 
 | What | Origin | Licence |
@@ -22,7 +26,6 @@ Felucca's platform layer (through X0X and FoMni), and keeps their licence. FM1 C
 | --- | --- | --- |
 | Barlow Semi Condensed (The Barlow Project Authors), the UI face | SIL OFL 1.1 | `assets/fonts/BarlowSemiCondensed-*.ttf`, `assets/fonts/Barlow-OFL.txt` |
 | Terminus (Dimitar Toshkov Zhekov), an alternative font set | SIL OFL 1.1 | `assets/fonts/ter-u*.bdf`, `assets/fonts/Terminus-LICENSE.txt` |
-| Uncial Antiqua (Astigmatic), a display face kept from the base | SIL OFL 1.1 | `assets/fonts/UncialAntiqua-Regular.ttf`, `assets/fonts/UncialAntiqua-OFL.txt` |
 | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package; no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
 
 

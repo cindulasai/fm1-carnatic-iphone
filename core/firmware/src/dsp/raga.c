@@ -229,7 +229,7 @@ static const raga_t RAGAS[RAGA_N] = {
     {"ATANA", "JANYA OF 29", 7,
      {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N3}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N3},
      {GK_PLAIN, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KL}, B(0) | B(1) | B(4), B(1) | B(6),
-     {"R M P N S'", "S' N S' D P M", "R M R G R S", "D P M R G R", "S R G R M P", "G R S R M P"},
+     {"S R M P N S'", "S' N S' D P M", "R' S' N P", "M P D N P", "P M G M R S", "N, S R M P D"},
      "S R M P N S'", "S' N S' D P M R G R S"},
     {"BAHUDARI", "JANYA OF 28", 6,
      {S_SA, S_G3, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_G3, C_M1, C_PA, C_D2, C_N2},
@@ -593,7 +593,7 @@ static const raga_t RAGAS[RAGA_N] = {
      {GK_PLAIN, GK_KU, GK_KU, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(2), B(2) | B(1),
      /* phrases from notated songs and the Sangita Sampradaya Pradarsini: docs/RAGA_PHRASES.md */
      {"R G M P", "R G R S N, D,", "R M G R G R S", "D P M G M R", "N, D, P, R", "R G R S"},
-     "S R M G M P D S'", "S' N D P M G M R G R S"},
+     "S R G M P D S'", "S' N D P M G M R G R S"},
     {"BEHAG", "JANYA OF 29", 7,
      {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N3}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N3},
      {GK_PLAIN, GK_NU, GK_KU, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KU}, B(0) | B(2), B(2) | B(6),
@@ -801,6 +801,23 @@ static const raga_t RAGAS[RAGA_N] = {
      /* phrases from the Sangita Sampradaya Pradarsini and notated songs: docs/RAGA_PHRASES.md */
      {"S R M P D S'", "P D P M P", "M P D S' R'", "D P M P M G R S", "M P D P M G R", "R S R N, S P, D,"},
      "S R M P D S'", "S' N S' P D P M G R S"},
+    /* 152: its sources in docs/RAGA_ADDITIONS.md */
+    {"NARAYANAGOWLA", "JANYA OF 28", 7,
+     {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N2},
+     {GK_PLAIN, GK_KL, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KU}, B(0) | B(1) | B(4) | B(6), B(1) | B(6),
+     {"M P N D N S' R'", "S' N D P M G R G R S", "N, S R M G R G R S", "M P D M P M G R", "R G R S N, D, P,", "S R M P N D N S'"},
+     "S R M P N D N S'", "S' N D P M G R G R S"},
+    /* 153, 154: the 1904 book's phrases, docs/RAGA_ADDITIONS.md; Neelambari's kaisiki Ni: raga_variant */
+    {"NEELAMBARI", "JANYA OF 29", 7,
+     {S_SA, S_R2, S_G3, S_M1, S_PA, S_D2, S_N3}, {C_SA, C_R2, C_G3, C_M1, C_PA, C_D2, C_N3},
+     {GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KU, GK_PLAIN, GK_PLAIN, GK_PLAIN}, B(0) | B(3) | B(4), B(3),
+     {"S' N P M G R G M", "S R G M G S", "P N D N P", "M P S' N P M G", "S N, S G M P", "P M G R G S"},
+     "S R G M P D P N S'", "S' N P M G R G S"},
+    {"RUDRAPRIYA", "JANYA OF 22", 7,
+     {S_SA, S_R2, S_G2, S_M1, S_PA, S_D2, S_N2}, {C_SA, C_R2, C_G2, C_M1, C_PA, C_D2, C_N2},
+     {GK_PLAIN, GK_PLAIN, GK_KU, GK_PLAIN, GK_PLAIN, GK_PLAIN, GK_KU}, B(0) | B(1) | B(2) | B(3) | B(6), B(1) | B(2) | B(3) | B(6),
+     {"R G M P D N S'", "S' N P M G R S", "M P D N P M G R", "R S N, D, N, S", "P M G R G M P D", "G R S N, P,"},
+     "S R G M P D N S'", "S' N P M G R S"},
 };
 
 static const char *const STHANA_NAME[12] = {"Sa", "Ri1", "Ri2", "Ga2", "Ga3", "Ma1", "Ma2", "Pa", "Dha1", "Dha2",
@@ -846,7 +863,10 @@ int raga_is_jiva(const raga_t *g, int L) { return (g->jiva >> raga_note(g, L)) &
 /* Ragas from 151 name each note by its role, as their sources do: a Ga1 shares Ri2's pitch and a Ri3 shares Ga2's, and the
  * first letter of each name must stay one raga note's only one. */
 static const char *const NEWNAME[RAGA_N - 150][RAGA_MAXN] = {
-    {"Sa", "Ri1", "Ga2", "Ma1", "Pa", "Dha1", "Ni2"}
+    {"Sa", "Ri1", "Ga2", "Ma1", "Pa", "Dha1", "Ni2"},
+    {"Sa", "Ri2", "Ga3", "Ma1", "Pa", "Dha2", "Ni2"},
+    {"Sa", "Ri2", "Ga3", "Ma1", "Pa", "Dha2", "Ni3"},
+    {"Sa", "Ri2", "Ga2", "Ma1", "Pa", "Dha2", "Ni2"},
 };
 
 const char *raga_swara_name(const raga_t *g, int L) { /* Varali's shuddha Ga shares the second semitone slot with Ri2. */
@@ -891,9 +911,9 @@ int raga_prayoga(const raga_t *g, int i, int8_t *out, int max)
 static const struct { const char *ph[RAGA_NANYA]; uint8_t sthana[RAGA_MAXN]; } ANYA[RAGA_N] = {
     [100].sthana[5]=S_D2, [102].sthana[5]=S_D2, [105].sthana[5]=S_D2,
     [103].sthana[6]=S_N2, [109].sthana[6]=S_N3, [110].sthana[1]=S_R1,
-    [111].sthana[3]=S_M1, [112].sthana[2]=S_G2, [114].sthana[5]=S_N3,
+    [40].sthana[6]=S_N2, [111].sthana[3]=S_M1, [112].sthana[2]=S_G2, [114].sthana[5]=S_N3,
     [115].sthana[3]=S_M1, [116].sthana[6]=S_N2, [117].sthana[3]=S_M1,
-    [118].sthana[6]=S_N3, [119].sthana[4]=S_N3,
+    [118].sthana[6]=S_N3, [119].sthana[4]=S_N3, [152].sthana[6]=S_N2,
     [9] = {{"P D n D P"}, {0, 0, 0, 0, 0, 0, S_N2}},
     [10] = {{"M P M g M", "G M P d P", "S D, n, S"}, {0, 0, S_G3, 0, 0, S_D1, S_N3}},
 };
@@ -906,9 +926,15 @@ static int rid(const raga_t *g) { return (int)(g - RAGAS); }
 int raga_variant(const raga_t *g,int prev,int l,int next)
 {
     int id=rid(g);
-    if (id<100 || id>119 || !ANYA[id].sthana[raga_note(g,l)]) return 0;
+    if (((id<100 || id>119) && id!=40 && id!=152) || !ANYA[id].sthana[raga_note(g,l)]) return 0;
     int up=next!=RAGA_NONE?next>l:prev!=RAGA_NONE && prev<l;
     switch (id) {
+    case 40:                               /* Atana, by the SSP: Ni3 going up to Sa or coming from it to Pa; Ni2 elsewhere and in mandra */
+        if (prev==RAGA_NONE && next==RAGA_NONE) return 0;
+        if (l<0) return 1;
+        if (next==RAGA_NONE) return prev<l;
+        return next<l && !(prev!=RAGA_NONE && prev>l && next==l-2);
+    case 152: return (prev==l-2 && next==l-1) || (prev==l-1 && next==l-2);      /* Neelambari, by the SSP: P n D, D n P */
     case 100: case 102: case 105: return up;
     case 103: case 116: return prev==l-1 && next==l-1;
     case 109: case 114: case 118: case 119: return next==l+1 || (next==RAGA_NONE && prev<l && prev!=RAGA_NONE);
@@ -970,10 +996,14 @@ int raga_scale(const raga_t *g, int down, int8_t *out, int max) { return out ? p
  * takes them (raga_ok, raga_moves, raga_reach), only the phrase that carries them, as a seasoning, never the main road */
 static const char *const ALT[RAGA_N] = {
     [18] = "S' N D M G R S",
+    [40] = "N P D N P M G M",             /* Atana */
     [76] = "S' N D M G S",                /* Nattaikurinji's avarohana in the SSP; these three: docs/RAGA_PHRASES.md */
-    [112] = "N, D, P, R",                 /* Dwijavanti */
+    [112] = "N, D, P, R M",               /* Dwijavanti; R M is in the book's R M G R G R S */
     [117] = "P M D P",                    /* Hamir Kalyani */
     [150] = "R N, S",                     /* Asaveri */
+    [151] = "P D M P",                    /* Narayanagowla */
+    [152] = "N D N P S' G'",              /* Neelambari */
+    [153] = "N D N",                      /* Rudrapriya */
 };
 #define NPOS (4 * RAGA_MAXN + 1)
 /* Rows are initialized by build() on first use. */
@@ -1243,6 +1273,9 @@ static const struct { uint16_t kmin; uint8_t plain_up, prat, dirgha; uint16_t or
     {450, 0, 0, 0, 0, 0, 0}, /* VASANTHI */
     {300, 0, 0, 0, 0, 0, 0}, /* VIJAYANAGARI */
     {300, 0, 0, 0, 0, 0, 0}, /* ASAVERI */
+    {300, 0, 0, 0, 0, 0, 0}, /* NARAYANAGOWLA */
+    {300, 0, 0, 0, 0, 0, 0}, /* NEELAMBARI */
+    {300, 0, 0, 0, 0, 0, 0}, /* RUDRAPRIYA */
 };
 
 int raga_graha(const raga_t *g) { return (int)GX[g - RAGAS].graha - 1; }

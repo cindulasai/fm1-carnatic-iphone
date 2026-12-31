@@ -146,7 +146,7 @@ static void study_draw(void)
     ui_text(142,73,&FONT_XS,"K3 LINE",cream,1);
     ui_text(142,86,&FONT_B,study.flow?"AUTO":"LOOP",white,1);
     static const char *const part_foot[]={"SCL LISTEN + YOUR TURN   SEQ BACK","SCL LISTEN ONLY   SEQ BACK","SCL YOUR TURN ONLY   SEQ BACK"};
-    ui_text(120,106,&FONT_XS,part_foot[study.part],gold,1);
+    ui_text(120,106,&FONT_XS,cm_held()?"PAUSED   PLAY GOES ON":part_foot[study.part],gold,1);
     message_box(34);
     cv_blit(0,120);
 }

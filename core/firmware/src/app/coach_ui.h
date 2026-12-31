@@ -203,7 +203,7 @@ static void coach_draw(void)
     int beat=m==RHYTHM || m==DAILY || kv;
     int turn=m==RHYTHM?silent:gap || (curve && studio.row!=1)?0:reply;
     int akshara=kv?step%d.n/korvai_make(studio.row,s).g%(d.n/2/korvai_make(studio.row,s).g):i;
-    int done=m==DAILY && !studio.last_tap && cm_school_line()>=5*daily_minutes(s);
+    int done=m==DAILY && daily_done();
     int secret=m==COMPARE && studio.tune && !r;       /* (the quiz: nothing names what sounds) */
     char b[16],voice[24];
     cv_begin(240,157,ink);
@@ -250,7 +250,7 @@ static void coach_draw(void)
         ui_text(78,45,&FONT_XS,pr_number(b,studio.bpm),white,1);
         ui_text(146,45,&FONT_XS,"K2 SPEED",gold,1);
         ui_text(193,45,&FONT_XS,studio.row==0?"1X":studio.row==1?"2X":"4X",white,1);
-        hint="ALGO TALA   PLAY RESET   SEQ BACK";
+        hint="ALGO TALA   PLAY PAUSE   SEQ BACK";
     } else if (kv) {
         korvai_draw(&d,step,phase);
         hint=korvai_only(studio.row,s)?"ALGO EDUPPU  ONLY ONE FITS  PRESETS":"ALGO EDUPPU  SELECT NEXT  PRESETS TALA";
@@ -320,7 +320,7 @@ static void coach_draw(void)
             ui_text(134,30,&FONT_XS,pr_number(b,daily_minutes(s)),white,1);
             ui_text(173,30,&FONT_XS,"MIN",white,1);
             for (int j=0;j<5;j++) cv_rect(6+46*j,51,43,5,done || section>j?mint:section==j?gold:plum);
-            hint="ALGO MINUTES   PLAY RESTART";
+            hint="ALGO MINUTES   PLAY PAUSE";
         }
     }
     ui_text(120,66,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):tempo_shown(m==DAILY?80:studio.bpm,hint),white,1);

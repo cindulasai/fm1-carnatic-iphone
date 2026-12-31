@@ -87,6 +87,7 @@ static uint32_t tempo_at;                  /* K1 turned in a lesson: its tempo, 
 static const char *tempo_shown(int bpm,const char *hint)
 {
     static char a[]="K1 TEMPO 000 BPM";
+    if (cm_held()) return "PAUSED   PLAY GOES ON";
     if (!tempo_at || (int32_t)(plat_ms()-tempo_at)>=1500) return hint;
     a[9]=(char)(bpm>99?'0'+bpm/100:' ');
     a[10]=(char)('0'+bpm/10%10);
@@ -137,7 +138,7 @@ static void studio_enter(void)
         studio.from=cm_get(CP_RAGA);
         studio.page=2;
         studio.result=0;
-        if (m!=PROGRESS && p->bpm) studio.bpm=p->bpm;
+        if (m!=PROGRESS) studio.bpm=p->bpm?p->bpm:record.bpm;      /* (never the last lesson's) */
         visit_page(m==PROGRESS?CM_MENU:CM_REC+m);
         studio_new();
     }

@@ -211,11 +211,11 @@ static void studio_draw(void)
             ui_text(216,46,&FONT_XS,pr_number(a,drill_rows(m,s)),white,1);
         }
         ui_text(99,65,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):
-                studio.flow?"PRESETS RAGA   K3 AUTO   K1 BPM":"PRESETS RAGA   K3 LOOP   K1 BPM",gold,1);
+                cm_held()?"PAUSED   PLAY GOES ON":studio.flow?"PRESETS RAGA   K3 AUTO   K1 BPM":"PRESETS RAGA   K3 LOOP   K1 BPM",gold,1);
         ui_text(214,65,&FONT_XS,pr_number(a,studio.bpm),white,1);
     }
     if (m==PROGRESS || quiz(m))
         ui_text(120,m==PROGRESS?101:68,&FONT_XS,studio.saved?(studio.saved>0?"SAVED":"FLASH ERROR"):
-                m==PROGRESS?"SEQ BACK    PLAY RESET    HOME EXIT":tempo_shown(studio.bpm,"ALGO REPLAY   K4 TONE   SEQ BACK"),white,1);
+                m==PROGRESS?"SEQ BACK    PLAY RESET    HOME STAGE":tempo_shown(studio.bpm,"ALGO REPLAY   K4 TONE   SEQ BACK"),white,1);
     cv_blit(0,stage);
 }

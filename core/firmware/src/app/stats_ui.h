@@ -42,7 +42,7 @@ static void stats_keep(uint32_t now)       /* every frame */
     last=now;
     if (d>200u) d=0;                       /* (the first frame, or a flash being written) */
     if (ui.btn_prev || ui.keys_prev) touched=now;
-    int lesson=studio.page==2 || study.active, on=lesson?now-touched<600000u:layers?!(layers&PR_PAUSE):ui.playing && !studio.page;
+    int lesson=studio.page==2 || study.active, on=lesson?!cm_held() && now-touched<600000u:layers?!(layers&PR_PAUSE):ui.playing && !studio.page;
     if (on) {
         if (ui.keys_prev) keys=1;
         if ((ms+=d)>=60000u) ms=0, stat_minute(keys), keys=0;
@@ -139,7 +139,6 @@ static void music_play(void)               /* the raga proposed, on the stage */
 {
     int id=music_next();
     to_stage();
-    if (song_waits()) return;
     if (tape.on) song_stop();
     else if (ui.playing || ui.paused) { if (ui.paused) music_pause(0); cm_play(0); }
     ui.playing=ui.paused=0;
@@ -183,9 +182,9 @@ static void music_draw(void)
         int next=music_next(), f=music_mood(), hit=music_top(S_RAGA,RAGA_N,best,1), heard=music_heard();
         for (int i=0;i<RAGA_N;i++) {       /* a square each, in the order of PRESETS */
             int id=catalog[i];
-            cv_rect(7+12*(i%19),60+12*(i/19),10,10,id==next?mint:hit && id==best[0]?white:stat_box.n[id]?gold:plum);
+            cv_rect(5+11*(i%21),60+12*(i/21),9,10,id==next?mint:hit && id==best[0]?white:stat_box.n[id]?gold:plum);
         }
-        music_put(music_num(s,(uint32_t)heard)," OF 151 RAGAS HEARD");
+        music_put(music_num(s,(uint32_t)heard)," OF 154 RAGAS HEARD");
         ui_fit(120,34,22,236,t,white,1);
         s=music_put(t,heard==RAGA_N?"HEARD LEAST":"NEW TO YOU");
         if (f && comp_feels(f,next)) music_put(music_put(s,": "),FEELS[f]);

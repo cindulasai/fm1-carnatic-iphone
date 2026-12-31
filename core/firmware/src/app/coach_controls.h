@@ -89,6 +89,23 @@ static void coach_award(void)
     studio.result=1;
 }
 
+static int daily_done(void) { return !studio.last_tap && cm_school_line()>=5*daily_minutes(studio.set); }
+
+static int play_answers(void)              /* PLAY checks an answer, asks the next, or begins again what is over; elsewhere it pauses */
+{
+    int m=studio.mode;
+    if (study.active) return cm_book_done();
+    return quiz(m) || m==PROGRESS || m==GAP || m==GURU || (m==COMPARE && studio.tune) || (m==ECHO && studio.result>0) ||
+           (m==DAILY && daily_done());
+}
+
+static void coach_heard(void)              /* paused in one's own turn: a flower, once */
+{
+    int m=studio.mode;
+    if (!study.active && !studio.result && (m==LAKSHANA || m==MANODHARMA || m==ORNAMENT || m==COMPARE) &&
+        cm_lesson_step()>=drill_make(raga_get(studio.id),m,studio.set,studio.row).n) coach_award();
+}
+
 static int same_section(const char *a,const char *b)
 {
     while (*a && *a==*b) { ++a; ++b; }
@@ -229,7 +246,6 @@ static void coach_input(uint32_t down,uint32_t keys,int sel,int raga,int set,int
     } else if (m==DAILY && cm_school_line()<5*daily_minutes(studio.set)) studio.last_tap=0;   /* (begun: the line before a restart is not its end) */
     else if (m==DAILY && !studio.result && !studio.last_tap) coach_award();
 
-    if (play && (m==LAKSHANA || m==MANODHARMA || m==ORNAMENT || (m==COMPARE && !studio.tune)) && step>=d.n) coach_award();
     if (play) {
         if ((m==GAP || m==GURU) && studio.result<0) {
             studio.result=0;

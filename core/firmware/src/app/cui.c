@@ -2,7 +2,7 @@
 /* FM1 Carnatic panel and screen. Unity-built after gfx.c (drawing) and announce.c; shared with the host simulator.
  *
  *   PRESETS raga · ALGORITHM tala · SELECT stage · KNOB 1 kalam · KNOB 2 gamaka · KNOB 3 sruti · KNOB 4 lead voice
- *   SCL: scale and mix (knobs 1-4: tanpura, mridangam, lead, reverb) · HOME: a new piece · SAVE: keep the settings
+ *   SCL: scale and mix (knobs 1-4: tanpura, mridangam, lead, reverb) · HOME: the stage · SAVE: keep the settings
  *   FX: the tone page (SELECT part, PRESETS type, ALGORITHM violin level, knobs 1-4 tone)
  *   PLAY: start / stop · OCT- / OCT+: the keys' octave · keys: swaras (snapped to the raga) */
 #include <stddef.h>
@@ -560,7 +560,6 @@ static void song_stop(void);
 static const char *const FEELS[FEEL_N]={"ANY FEELING","MORNING","EVENING","JOYFUL","PEACEFUL","LOVE","TENDER"};
 static void music_begin(int stage)
 {
-    if (!ui.playing && !ui.paused && song_waits()) return;
     if (stage>=ST_CONCERT && cm_feel_get()) {     /* (the feeling chooses the main raga, another each time) */
         raga_go(comp_feel_main(cm_feel_get(),cm_get(CP_RAGA),stage>=ST_CONCERT_RTP,plat_ms()));
         ui_say(concert_name(stage),FEELS[cm_feel_get()]);
@@ -703,24 +702,8 @@ static int navigate(uint32_t down)
     }
     if (down&(1u<<B_REC)) { if (studio.page || study.active || layers) to_stage(); song_record(); return 1; }
     if (down&(1u<<B_HOME)) {
-        if (tape.on) { visit_page(CM_CONCERT); song_stop(); }        /* (from a lesson too: the concert's instrument is the player's again) */
-        if (layers) {                      /* (the drone's page closed: the concert goes on) */
-            practice_input(1u<<B_HOME);
-            visit_page(CM_CONCERT);
-            ann_say("CONCERT",0,ANN_NOW);
-            return 1;
-        }
-        if (ui.paused) { ui.playing=1; ui.paused=0; }
-        places_take();                     /* (with the lesson's own instrument) */
-        if (melodic_lesson(voice_page)) {
-            overrides[voice_page]=(uint8_t)lesson_voice();
-            cm_set(CP_VOICE,concert_voice);
-        }
-        if (studio.page==2 && studio.mode==RHYTHM) studio.bpm=lesson_bpm;
-        forget_views();
-        pr_switch(0);
-        cm_home();
-        cm_seed(plat_ms());
+        to_stage();                        /* (always this and no more: the music is as it was) */
+        ann_say("STAGE",0,ANN_NOW);
         return 1;
     }
     int rec=!!(down&(1u<<B_SEQ)), layer=!!(down&((1u<<B_ENV)|(1u<<B_LFO))), play=!!(down&(1u<<B_PLAY)),
@@ -739,18 +722,23 @@ static int navigate(uint32_t down)
     }
     if (ui.page!=PAGE_MAIN && rec && (studio.page || study.active)) {
         ui.page=PAGE_MAIN;
-        cm_hold(0);
         cm_tone_part(PART_LEAD);
         return 1;
     }
-    if (ui.page!=PAGE_MAIN && play) {     /* over a silent concert: PLAY starts it and the page stays */
-        if (!studio.page && !study.active && !ui.playing) return 0;
+    if (play && (study.active || studio.page==2) && (cm_held() || ui.page!=PAGE_MAIN || !play_answers())) {      /* a lesson waits, or goes on */
+        int waits=!cm_held();
+        if (waits && ui.page==PAGE_MAIN) coach_heard();
+        cm_hold(waits);
+        ann_say(waits?"PAUSED":"PLAYING",0,ANN_NOW);
+        return 1;
+    }
+    if (ui.page!=PAGE_MAIN && play) {     /* the page stays; over the practice list it closes */
+        if (!studio.page) return 0;
         ui.page=PAGE_MAIN;
-        cm_hold(0);
         cm_tone_part(PART_LEAD);
         return 1;
     }
-    if (!(concert || rec || layer || (play && ((study.active && !cm_book_done()) || (studio.page==2 && studio.mode<PROGRESS && !quiz(studio.mode)))))) return 0;
+    if (!(concert || rec || layer)) return 0;
     ui.page=PAGE_MAIN;
     cm_hold(0);
     if (rec && studio.page) return studio_input(down,0);
@@ -769,10 +757,6 @@ static int navigate(uint32_t down)
         visit_page(CM_CONCERT);
         if (concert==ST_CONCERT) glo_held=plat_ms()|1u, glo_turned=0;
         else edit_button();
-    } else if (play) {
-        visit_page(CM_CONCERT);
-        if (ui.paused) music_pause(0);
-        else if (!ui.playing) music_begin(play_stage);
     } else if (studio_return==IN_SCHOOL) school_open();
     else {
         if (studio_return==2) studio_enter();
@@ -833,6 +817,11 @@ static void input(void)
        {
         play_held = 0;
         if (ui.playing || ui.paused) music_end();
+    }
+    if (kdn && cm_held()) {               /* (a lesson paused: nothing would be heard) */
+        ui_say("PAUSED", "PLAY GOES ON");
+        ann_say("PAUSED", 0, ANN_NOW);
+        kdn = 0;
     }
     if (ui.page==PAGE_SONGS) down=songs_input(down);
     if (navigate(down)) return;
@@ -1371,7 +1360,8 @@ static void draw(void)
         ui_text(8, 98, &FONT_B, "SCL RAGA GUIDE", acc_col, 0);
         ui_text(232-text_w(&FONT_B,MEM_NAME[cm_memory_get()]), 98, &FONT_B, MEM_NAME[cm_memory_get()], fg_col, 0);   /* (SCL held, SELECT turned) */
 
-        if (!ui.playing) ui_text(4,1,&FONT_XS,ui.paused?"RESUME":"PRESS PLAY",gold,0);
+        int lesson=study.active || studio.page==2;
+        if (lesson?cm_held():!ui.playing) ui_text(4,1,&FONT_XS,lesson || ui.paused?"RESUME":"PRESS PLAY",gold,0);
         if (st.swara>=0) {
             int l=st.octave*g->n+st.swara;
             ui_text(214,0,&FONT_B,st.anya?raga_anya_name(g,l):raga_swara_name(g,l),mint,1);
@@ -1547,8 +1537,8 @@ void ui_frame(void)
         ui.last_draw = now;
         draw();
     }
-    int stage=cm_get(CP_STAGE), lit=!(layers&PR_PAUSE) && (ui.playing || (ui.paused && now/400u%2u));        /* paused: it blinks */
-    uint32_t music=1u<<(stage==ST_CONCERT?B_GLO:stage>=ST_CONCERT_RTP?B_EDIT:B_PLAY);
+    int stage=cm_get(CP_STAGE), held=cm_held(), lit=!(layers&PR_PAUSE) && (held?now/400u%2u:ui.playing || (ui.paused && now/400u%2u));        /* paused: it blinks */
+    uint32_t music=1u<<(held?B_PLAY:stage==ST_CONCERT?B_GLO:stage>=ST_CONCERT_RTP?B_EDIT:B_PLAY);
     plat_leds((studio.page || study.active?1u<<B_SEQ:0u) | (lit?music:0u) | (layers && !(layers&PR_PAUSE)?1u<<B_PLAY:0u) |
               (layers&1?1u<<B_ENV:0u) | (layers&2?1u<<B_LFO:0u) | (tape.on || ui.page==PAGE_SONGS?1u<<B_ARP:0u) | (tape.rec==REC_ON?1u<<B_REC:0u) |
               (tape.rec==REC_DONE && !study.active && !layers && now/400u%2u?1u<<B_SAVE:0u),plat_keys());           /* (a song waits for SAVE) */

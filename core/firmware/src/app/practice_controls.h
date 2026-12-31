@@ -36,6 +36,16 @@ static int panel_knob(int i)
     return panels[page].base+i;
 }
 
+/* what practice passes on to the raga: ENV's pitch is its sruti and ENV's level its tanpura level; LFO's tala is its tala,
+ * where the concert has that one, and LFO's tempo its kalam (as far as the kalam goes, 40 to 120) */
+static void drone_follow(int id)
+{
+    if (id==PR_TALA && pr_get(PR_TALA)<TALA_N) cm_set(CP_TALA,pr_get(PR_TALA));
+    if (id==PR_BPM) cm_set(CP_KALAM,pr_get(PR_BPM));
+    if (id==PR_PITCH) cm_set(CP_SRUTI,(pr_get(PR_PITCH)+7)%12);       /* (PITCH 5 is C) */
+    if (id==PR_LEVEL) cm_set(CP_TANPURA,pr_get(PR_LEVEL));
+}
+
 static int practice_input(uint32_t down)
 {
     if (down&((1u<<B_ENV)|(1u<<B_LFO))) {
@@ -51,12 +61,6 @@ static int practice_input(uint32_t down)
         return 1;
     }
     if (!layers) return 0;
-    if (down&(1u<<B_HOME)) {
-        layers=0;
-        cm_tone_part(PART_LEAD);
-        pr_switch(0);
-        return 1;
-    }
     if (down&(1u<<B_PLAY)) {
         layers^=PR_PAUSE;
         pr_switch(layers);
@@ -78,11 +82,11 @@ static int practice_input(uint32_t down)
             if (!tala_focus || pr_get(PR_TALA)>=TALA_N) pr_set(id,pr_get(id)+d);
         } else if (panel_id()==1) tone_encoder(r,d);
         else if (r==EN_PRESET) {
-            if (tala_focus) pr_set(PR_TALA,pr_get(PR_TALA)+d);
+            if (tala_focus) { pr_set(PR_TALA,pr_get(PR_TALA)+d); drone_follow(PR_TALA); }
             else pr_set(PR_BOX,pr_get(PR_BOX)+d);
         } else {
             int id=panel_knob(r-EN_K1);
-            if (id>=0) pr_set(id,pr_get(id)+d);
+            if (id>=0) { pr_set(id,pr_get(id)+d); drone_follow(id); }
         }
     }
     return 1;

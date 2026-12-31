@@ -1,5 +1,5 @@
-/* THE MORSING, in the kanjira's seat: a steel tongue tuned to Sa, plucked before the mouth. Fitted to Srirangam Kannan's
- * solo in Sruthilaya and checked against A. Ganeshan's (docs/MORSING.md). The tongue's thirty overtones hardly change;
+/* THE MORSING, in the kanjira's seat: a steel tongue tuned to Sa, plucked before the mouth. Fitted to
+ * published solos (docs/MORSING.md). The tongue's thirty overtones hardly change;
  * the mouth is a narrow resonance that lifts the overtone it is tuned to by about 20 dB and slides to another, and a
  * wider, weaker one that falls from 3 kHz after the pluck. The breath is never quite even. */
 enum { MG_N = 512, MG_H = 30 };

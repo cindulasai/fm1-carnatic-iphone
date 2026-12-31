@@ -9,7 +9,7 @@ static const struct { const char *name,*line[3],*secret[2]; } help_pages[]={
     [H_PLAY]={"PLAY",{"Starts the music.","Press again: it waits.","Once more: it goes on."},{"Hold it for a","goodbye song."}},
     [H_GLO]={"GLO",{"A whole concert,","just for you!","Sit back and listen."},{"Hold it: happy, tender,","morning... you choose!"}},
     [H_EDIT]={"EDIT",{"The grand concert.","One little tune grows","and grows like a tree."},{"Hold it: many ragas in a","garland, or only one."}},
-    [H_HOME]={"HOME",{"Back to the stage,","with a new tune.",0},{"Lost? Press HOME.","You are safe again."}},
+    [H_HOME]={"HOME",{"Back to the stage,","from anywhere.","The music stays as it is."},{"Lost? Press HOME.","Here, press it twice."}},
     [H_PRESET]={"PRESETS",{"Picks the raga.","A raga is a family of","notes with a feeling."},{"Hold SCL and turn it:","jump by letter, A B C."}},
     [H_ALGO]={"ALGORITHM",{"Picks the talam,","the beat that you clap.",0},{"The little squares on","the stage count it."}},
     [H_SELECT]={"SELECT",{"Picks what is played:","slow and dreamy, a song,","or quick, dancing notes."},{"AUTO plays them all,","one after another."}},
@@ -22,7 +22,7 @@ static const struct { const char *name,*line[3],*secret[2]; } help_pages[]={
     [H_SEQ]={"SEQ",{"Your music school:","first lessons, songs","and games for the ear."},{"MY MUSIC, under MORE,","knows what you love!"}},
     [H_ENV]={"ENV",{"The tanpura: a soft hum","to sing with.","Press again: it stops."},{"ENV and LFO can","play together."}},
     [H_LFO]={"LFO",{"The talam: it keeps the","beat while you practise.","Press again: it stops."},{"ENV and LFO can","play together."}},
-    [H_REC]={"REC",{"Records your music.","REC again: stop.","Then SAVE: keep it."},{"It has the music since","you pressed PLAY!"}},
+    [H_REC]={"REC",{"Records your music.","REC again: stop.","Then SAVE: keep it."},{"It starts right when","you press it!"}},
     [H_ARP]={"ARP",{"Your own songs live here.","SELECT picks one,","PLAY plays it."},{"Touch the keys and play","along with your song!"}},
     [H_SAVE]={"SAVE",{"Keeps this raga just","the way you like it.","After REC: keeps the song."},{"Every raga can have","its own way."}},
     [H_OCT]={"OCT -   OCT +",{"OCT - makes the keys low,","like a big drum.","OCT + makes them high."},{"In SEQ they jump","to the next shelf."}},
@@ -52,7 +52,8 @@ static void help_input(uint32_t down,uint32_t keys)
     if (down&(1u<<B_SEQ)) {
         studio.page=1;
         ann_say("BACK",0,ANN_NOW);
-    } else if (to>=0) help_go(to);
+    } else if (down&(1u<<B_HOME) && studio.row==H_HOME) to_stage();       /* (its page read: it does it) */
+    else if (to>=0) help_go(to);
 }
 
 static void help_draw(void)

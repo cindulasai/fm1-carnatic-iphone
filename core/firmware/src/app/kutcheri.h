@@ -1216,7 +1216,7 @@ static void kutcheri(const cm_status_t *st,const raga_t *g)
     place(0,0,8,0,0);
     /* The sounding note sits above the lead. An octave dot travels with it. */
     if (active || back) {
-        int x=120, y=17+pluck/2;             /* (the first 7 rows are the title's) */
+        int x=120, y=23+pluck/2;             /* (the first 7 rows are the title's) */
         int oct=active ? st->octave : 0;
         const char *n=active && st->anya ? raga_anya_name(g,oct*g->n+st->swara)
                                           : raga_swara_name(g,active ? st->swara : st->acc_swara);

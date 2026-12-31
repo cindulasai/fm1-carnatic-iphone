@@ -17,7 +17,7 @@
 #define SCORE_POOL
 #endif
 
-#define RAGA_N 151
+#define RAGA_N 154
 #define RAGA_VARALI 96
 #define RAGA_MADHYAMAVATI 14               /* the concert's closing raga (v13: the mangalam); the table is never reordered */
 #define RAGA_AHIRI 107                      /* no ragam-tanam-pallavi in these two (docs/RTP_RESEARCH.md) */

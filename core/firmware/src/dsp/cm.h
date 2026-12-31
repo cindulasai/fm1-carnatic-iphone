@@ -115,27 +115,27 @@ int cm_line_on(void);                     /* tests: the kriti composed now is on
 int cm_line_get(int raga, int8_t L[CM_LINE], uint8_t d[CM_LINE]);
 void cm_line_set(int raga, const int8_t *L, const uint8_t *d, int n);
 
-/* A song (song.h): how the piece began, and every move since. The log rolls from each PLAY; while it does, cm_song()'s
- * buffer is the engine's. Marked, or the music stopped, it is a song: .h and the log's two ends. */
+/* A song (song.h): where the music was when REC was pressed, and every move since. While it is recorded, cm_song()'s buffer is
+ * the engine's. Marked, or the music stopped, it is a song: .h and the log's two ends. */
 #define SONG_BYTES 32512                   /* plat.h PLAT_SONG_MAX */
 #define SONG_LOG 32024
-#define SONG_MAGIC 0x33474E53u             /* "SNG3": the layout, and the composer that made it */
+#define SONG_MAGIC 0x36474E53u             /* "SNG6": the layout, and the composer that made it (a raga's phrases, a varnam added: a new one) */
 typedef struct {
-    uint32_t magic, blocks, seed, tp;
-    uint16_t n, m;                         /* the log's bytes: the moves from its start, the composer's from its end */
+    uint32_t magic, blocks, seed, tp, sum;  /* sum: of the .packed bytes the composer's end begins with */
+    uint16_t packed, n, m;                         /* the log's bytes: the moves from its start, the composer's from its end */
     int16_t par[CP_NPARAMS], pr[PR_COUNT];
-    comp_evening_t evening;
     uint8_t mem, violin[2], tone[TN_VOICES][TN_COUNT];
 } song_head_t;
-_Static_assert(offsetof(song_head_t, evening) - offsetof(song_head_t, par) - sizeof(((song_head_t *)0)->par) - sizeof(((song_head_t *)0)->pr) < 8 &&
-               CP_NPARAMS == 11 && PR_COUNT == 36 && offsetof(song_head_t, tone) - offsetof(song_head_t, evening) == 195 &&
+_Static_assert(offsetof(song_head_t, mem) - offsetof(song_head_t, par) == sizeof(((song_head_t *)0)->par) + sizeof(((song_head_t *)0)->pr) &&
+               CP_NPARAMS == 11 && PR_COUNT == 36 && RAGA_N == 154 && (sizeof(comp_t) + 7u) / 8u == 2797 &&
                sizeof(((song_head_t *)0)->tone) == 135, "a song's layout changed: a new SONG_MAGIC, or the kept ones are read wrongly");
 typedef struct { song_head_t h; uint8_t log[SONG_LOG]; } song_t;
 enum { CM_SONG_OFF, CM_SONG_ROLL, CM_SONG_READY, CM_SONG_PLAY };
-typedef struct { uint8_t mode, full, marked, used; uint32_t secs, total, over; } cm_song_t;   /* used: % of the room; over: songs ended */
+typedef struct { uint8_t mode, full, used; uint32_t secs, total, over; } cm_song_t;   /* used: % of the room; over: songs ended */
 song_t *cm_song(void);
 void cm_song_state(cm_song_t *s);
-void cm_song_mark(int on);                 /* the song ends here (the log rolls on); 0: it goes on */
+void cm_song_rec(void);                    /* a song begins now, the music playing */
+void cm_song_mark(void);                   /* it ends here; the music goes on */
 int cm_song_play(void);                    /* the buffer's song, the music stopped; 0: it plays. Then, once over: */
 void cm_song_back(void);                   /* the player's own settings again */
 
@@ -145,9 +145,9 @@ void cm_init(void);
 enum { CM_CONCERT, CM_GLO, CM_LFO, CM_MENU, CM_REC };
 void cm_visit(int page);
 void cm_visit_voice(int page,int voice);
-void cm_hold(int on);
+void cm_hold(int on);                      /* the lesson paused, or going on */
+int cm_held(void);
 void cm_pause(int on);
-void cm_home(void);
 void cm_school(int id,int mode,int ex,int line,int speed,int bpm,int flow);
 int cm_book_ex(void);
 int cm_book_done(void);

@@ -30,7 +30,9 @@ static void family_tone(int v, int ch, const float t[4])
     colour_bank[j].style=ch;
     for (int i=0;i<4;i++) k[i]=knob_span(offset[v==VX_ELECTRIC ? VX_VIOLA-VX_KEYS : j][ch][i],t[i],1,-1,1);
     if (v==VX_VIOLA || v==VX_ELECTRIC) {
-        float bow_t[4]={k[0],.68f*k[1]-.29f,k[2],.55f*k[3]+.34f};
+        /* (their bodies let more of the rosin through than the violin's: less of it, and none a hiss) */
+        float rosin=v==VX_VIOLA ? (k[2]>0 ? .72f : .3f)*k[2]-.6f : k[2]>0 ? .33f*k[2] : k[2];
+        float bow_t[4]={k[0],.68f*k[1]-.29f,rosin,.55f*k[3]+.34f};
         violin_tone(0,bow_t);
     } else if (v==VX_SLIDE)
         guitar_tone(4,k);

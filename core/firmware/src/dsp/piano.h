@@ -25,6 +25,7 @@ static struct {
     uint32_t rs;
 } pn;
 
+static uint8_t pn_tines;                   /* the E PIANO preset: a tine and its tone bar, few overtones, the bell gone at once */
 static float piano_dice(void) { pn.rs = pn.rs * 1664525u + 1013904223u; return (float)(int32_t)pn.rs * (1.0f / 2147483648.0f); }
 
 static void piano_reset(void)
@@ -132,6 +133,10 @@ static void piano_strike(float hz, float vel, const float *k)
         float lo = (float)DB[zi][di][i] + d * (float)(DB[zi][di + 1][i] - DB[zi][di][i]);
         float hi = (float)DB[zi + 1][di][i] + d * (float)(DB[zi + 1][di + 1][i] - DB[zi + 1][di][i]);
         a[i] = fm_db2lin(lo + z * (hi - lo) + 1.5f * piano_dice() + (i < 2 ? 3.0f * k[2] : 0.0f));
+        if (pn_tines) {
+            static const float TINE[PIANO_MODES] = {1.0f, 0.34f, 0.07f, 0.03f, 0, 0, 0.16f, 0.05f};
+            a[i] = TINE[i] * (i > 5 ? 0.4f + vel : 1.0f);
+        }
         sum += a[i] * a[i];
     }
     p->level = vel * 0.62f / fm_sqrtf(sum);
@@ -140,6 +145,7 @@ static void piano_strike(float hz, float vel, const float *k)
     for (i = 0; i < p->n; i++) {
         float t = first / (1.0f + 0.16f * (float)i), q = 6.9078f * PIANO_STEP / VX_SR;
         p->fast[i] = 0.74f * a[i], p->slow[i] = 0.26f * a[i];
+        if (pn_tines && i > 5) t *= 0.12f, p->slow[i] = 0.0f;
         p->qf[i] = fm_expf(-q / t), p->qs[i] = fm_expf(-q / (6.0f * t));
         p->m[i].re = p->m[i].im = 0.0f;
         p->m[i].re = p->was[i] = piano_envelope(p, i);      /* (each from its zero: the string is struck, not plucked) */

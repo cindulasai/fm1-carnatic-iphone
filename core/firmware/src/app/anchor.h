@@ -2,7 +2,9 @@
 /* Each raga's own setup, its anchor. SAVE keeps the raga chosen: its knobs, its mix, its FX sound, the keys' octave, the
  * Memory and the player's notes. Turning to that raga brings them back. A raga without an anchor plays with the usual
  * settings, which an anchored raga never changes. The stage is the concert's, not a raga's.
- * Flash: ragas 0-51 in OBJ_PACK, 52-103 in OBJ_PROJ_B (unused here before), the rest after the tones in OBJ_SCENE1. */
+ * Flash: ragas 0-51 in OBJ_PACK, 52-103 in OBJ_PROJ_B (unused here before), 104-150 after the tones in OBJ_SCENE1,
+ * 151 and 152 at the ends of the first two, 153 (and two more, when they come) at the end of the last: a save from before
+ * still loads. */
 typedef struct {
     uint8_t kalam;                         /* 0: no anchor */
     uint8_t gamaka, mix[4];
@@ -15,16 +17,18 @@ typedef struct {
 #define ANCHOR_MAGIC 0x31434E41u           /* "ANC1" */
 #define A_BOX 52
 #define A_LAST 47
-static struct { uint32_t magic; anchor_t r[A_BOX]; } a_box[2] EN_POOL;
-static struct { cm_tones_t tones; uint32_t magic; anchor_t usual, r[A_LAST]; } a_last EN_POOL;   /* the usual tones, settings */
-typedef char anchor_fit[sizeof(anchor_t) == 72 && RAGA_N <= 2 * A_BOX + A_LAST && sizeof a_box[0] <= PLAT_STORE_MAX &&
+#define A_MORE (2 * A_BOX + A_LAST)      /* from this raga on: one in each a_box, */
+#define A_REST 3                         /* then these after a_last's */
+static struct { uint32_t magic; anchor_t r[A_BOX], more; } a_box[2] EN_POOL;
+static struct { cm_tones_t tones; uint32_t magic; anchor_t usual, r[A_LAST], rest[A_REST]; } a_last EN_POOL;   /* the usual tones, settings */
+typedef char anchor_fit[sizeof(anchor_t) == 72 && RAGA_N <= A_MORE + 2 + A_REST && sizeof a_box[0] <= PLAT_STORE_MAX &&
                         sizeof a_last <= PLAT_STORE_MAX && TALA_N <= 8 && VX_NLEAD <= 32 && MEM_N <= 4 ? 1 : -1];
 static int a_own;                          /* 1: the settings now are this raga's alone; the usual ones wait in a_last */
 static int voice_page, concert_voice;
 static int melodic_lesson(int p);
 static int concert_lead(void);
 
-static anchor_t *anchor(int id) { return id < 2 * A_BOX ? &a_box[id / A_BOX].r[id % A_BOX] : &a_last.r[id - 2 * A_BOX]; }
+static anchor_t *anchor(int id) { return id >= A_MORE + 2 ? &a_last.rest[id - A_MORE - 2] : id >= A_MORE ? &a_box[id - A_MORE].more : id < 2 * A_BOX ? &a_box[id / A_BOX].r[id % A_BOX] : &a_last.r[id - 2 * A_BOX]; }
 static int anchored(int id) { return anchor(id)->kalam != 0; }
 
 static void anchor_check(anchor_t *r, int id)    /* anything out of range: no anchor */
@@ -106,12 +110,14 @@ static void anchors_load(void)             /* before the settings are applied */
     int id, n;
     memset(a_box, 0, sizeof a_box);
     memset(&a_last, 0, sizeof a_last);
-    for (id = 0; id < 2; id++)
-        if (plat_store_load(id ? OBJ_PROJ_B : OBJ_PACK, &a_box[id], sizeof a_box[id]) != (int)sizeof a_box[id] || a_box[id].magic != ANCHOR_MAGIC)
+    for (id = 0; id < 2; id++) {
+        n = plat_store_load(id ? OBJ_PROJ_B : OBJ_PACK, &a_box[id], sizeof a_box[id]);
+        if ((n != (int)sizeof a_box[id] && n != (int)offsetof(__typeof__(a_box[id]), more)) || a_box[id].magic != ANCHOR_MAGIC)
             memset(&a_box[id], 0, sizeof a_box[id]);
+    }
     n = plat_store_load(OBJ_SCENE1, &a_last, sizeof a_last);
     cm_tone_load(&a_last.tones, n > (int)sizeof a_last.tones ? (int)sizeof a_last.tones : n);   /* (a save from before the anchors too) */
-    if (n != (int)sizeof a_last || a_last.magic != ANCHOR_MAGIC)
+    if ((n != (int)sizeof a_last && n != (int)offsetof(__typeof__(a_last), rest)) || a_last.magic != ANCHOR_MAGIC)
         memset(&a_last.magic, 0, sizeof a_last - sizeof a_last.tones);
     cm_tone_save(&a_last.tones);
     for (id = 0; id < RAGA_N; id++) anchor_check(anchor(id), id);
@@ -142,7 +148,7 @@ static int anchor_store(int id)            /* the objects the raga is in (id < 0
 {
     a_box[0].magic = a_box[1].magic = a_last.magic = ANCHOR_MAGIC;
     for (int i = 0; i < 2; i++)
-        if ((id < 0 || id / A_BOX == i) && plat_store_save(i ? OBJ_PROJ_B : OBJ_PACK, &a_box[i], sizeof a_box[i]) != 0) return -1;
+        if ((id < 0 || (id >= A_MORE ? id - A_MORE : id / A_BOX) == i) && plat_store_save(i ? OBJ_PROJ_B : OBJ_PACK, &a_box[i], sizeof a_box[i]) != 0) return -1;
     return plat_store_save(OBJ_SCENE1, &a_last, sizeof a_last);
 }
 
