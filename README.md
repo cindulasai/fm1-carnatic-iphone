@@ -1,6 +1,6 @@
 # FM1 Carnatic for iPhone
 
-The FM-1 Carnatic instrument as an app: 151 ragas, the concert, lessons and phrases, playable by touch.
+The FM-1 Carnatic instrument as an app: 154 ragas, the concert, lessons and phrases, playable by touch.
 
 ## Put it on a device, by cable
 

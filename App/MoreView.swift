@@ -27,7 +27,7 @@ struct MoreView: View {
     NavigationStack {
       Form {
         Section {
-          row("Ragas", "music.note.list", "All 151, search and favourites") {
+          row("Ragas", "music.note.list", "All 154, search and favourites") {
             Task {
               guard let c = await engine.ragas() else { return }
               dismiss()

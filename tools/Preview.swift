@@ -18,7 +18,7 @@ import SwiftUI
     fm1h_lead(4096)
     let e = Engine(folder: folder)
     run(e, 0.5)
-    precondition(e.panel.controls[Enc.raga].name == "RAGA" && e.panel.controls[Enc.raga].options == 151)
+    precondition(e.panel.controls[Enc.raga].name == "RAGA" && e.panel.controls[Enc.raga].options == 154)
     let ragas = e.options(Enc.raga)
     e.choose(Enc.raga, ragas.firstIndex(of: "MOHANAM")!)
     run(e, 0.3)
