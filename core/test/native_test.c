@@ -45,7 +45,7 @@ int main(int argc, char **argv)
     CHECK(peak < 1e-4f && !playing());
     show("main");
     n = fm1_enc_options(FM1_PRESETS, &at);
-    CHECK(n == 151);
+    CHECK(n == 154);
     for (int j = 0; j < n; j++) {            /* every raga by its place in the list, in one step */
         int cur;
         fm1_enc_options(FM1_PRESETS, &cur);

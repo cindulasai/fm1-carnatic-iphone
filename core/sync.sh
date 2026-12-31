@@ -19,7 +19,7 @@ rm -f "$NEW/src/app/main_fm1.c" "$NEW/src/app/plat_fm1.c" "$NEW/src/app/panel.c"
 rm -rf firmware && mkdir firmware && mv "$NEW/src" "$NEW/hal" "$NEW/gen" firmware/
 cp "$SRC/LICENSE" "$SRC/LICENSING.md" .
 rm -rf licenses && cp -R "$SRC/licenses" licenses
-cp "$SRC/assets/fonts/Barlow-OFL.txt" "$SRC/assets/fonts/UncialAntiqua-OFL.txt" licenses/    # the fonts in gen/felucca_font.h
+cp "$SRC"/assets/fonts/*-OFL.txt licenses/    # the fonts in gen/felucca_font.h
 {
     echo "fm1-carnatic $(git -C "$SRC" rev-parse HEAD)"
     git -C "$SRC" diff --quiet HEAD -- firmware || echo "plus uncommitted firmware changes"

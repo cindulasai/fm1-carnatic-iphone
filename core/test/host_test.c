@@ -36,7 +36,7 @@ int main(void)
         if (i % 50 == 0) fm1h_choose(FM1_PRESETS, i / 5);
         if (i == 300) { fm1h_button(FM1_SAVE, 1); fm1h_button(FM1_SAVE, 0); }
         fm1h_view(&v); frames += fm1h_screen(px, &rev);
-        if (fm1h_options(FM1_PRESETS, opt, 256) != 151) bad = 1;
+        if (fm1h_options(FM1_PRESETS, opt, 256) != 154) bad = 1;
         nanosleep(&t, 0);
     }
     fm1h_save(save, sizeof save);
