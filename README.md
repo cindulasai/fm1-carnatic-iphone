@@ -2,7 +2,16 @@
 
 The FM-1 Carnatic instrument as an app: 154 ragas, the concert, lessons and phrases, playable by touch.
 
-## Put it on a device, by cable
+## Install it (no App Store, no Mac, no account)
+
+1. On an iPhone or iPad, open **[https://cindulasai.github.io/fm1-carnatic-ipad/](https://cindulasai.github.io/fm1-carnatic-ipad/)** in **Safari**.
+2. Tap **Share** (the square with an arrow), then **Add to Home Screen**, then **Add**.
+3. Open **Carnatic** from the home screen, turn the iPad sideways and tap **Tap to start**.
+
+It looks and plays like the FM-1's front panel, opens full screen, works without internet and never expires. It needs iPadOS 16.4 or later.
+It asks for no permissions and has no accounts, ads or tracking; after the first visit it only checks GitHub for a newer version.
+
+## The native app, by cable (needs a Mac with Xcode)
 
 Once:
 1. Install **Xcode** from the App Store, open it, and let it add the iOS platform.
