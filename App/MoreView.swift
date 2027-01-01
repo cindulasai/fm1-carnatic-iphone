@@ -122,7 +122,7 @@ struct MoreView: View {
   ]
   static var licences: [Part] {
     [("Built from", "SOURCE"), ("Licence notes", "LICENSING.md"), ("GPL-3.0", "LICENSE"),
-     ("The screen's font, Barlow", "Barlow-OFL.txt"), ("Second font, Uncial Antiqua", "UncialAntiqua-OFL.txt"),
+     ("The screen's font, Barlow", "Barlow-OFL.txt"),
      ("Drive effect, Niagara", "NIAGARA-LICENSING.md"), ("LIRA-8", "LIRA-8-BSD.txt")].compactMap { head, name in
       Bundle.main.url(forResource: name, withExtension: nil).flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { Part(head: head, text: $0) }
     }
